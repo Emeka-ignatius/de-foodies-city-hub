@@ -14,6 +14,7 @@
 
 **Files:**
 - Create: `prisma/schema.prisma`
+- Create: `lib/prisma.ts`
 - Modify: `package.json`
 - Test: `tests/db/schema.test.ts`
 
@@ -216,16 +217,31 @@ model OrderStatusHistory {
 }
 ```
 
-- [ ] **Step 4: Generate Prisma Client and run verification test**
+- [ ] **Step 5: Create the shared Prisma singleton (`lib/prisma.ts`)**
+
+```typescript
+import { PrismaClient } from '@prisma/client';
+
+const globalForPrisma = globalThis as unknown as { prisma: PrismaClient };
+
+export const prisma =
+  globalForPrisma.prisma ?? new PrismaClient({ log: ['error'] });
+
+if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma;
+```
+
+> **Why:** Instantiating `new PrismaClient()` inline in Server Actions or route handlers creates a new connection pool on every hot-reload in development, exhausting database connections. The global singleton pattern is the official Next.js best practice.
+
+- [ ] **Step 6: Generate Prisma Client and run verification test**
 
 Run: `npx prisma generate && npx vitest run tests/db/schema.test.ts`  
 Expected: PASS
 
-- [ ] **Step 5: Commit Prisma schema**
+- [ ] **Step 7: Commit Prisma schema and singleton**
 
 ```bash
-git add prisma/schema.prisma tests/db/schema.test.ts
-git commit -m "feat(db): implement Prisma schema with immutable order snapshots and RBAC roles"
+git add prisma/schema.prisma lib/prisma.ts tests/db/schema.test.ts
+git commit -m "feat(db): implement Prisma schema with immutable order snapshots, RBAC roles, and shared client singleton"
 ```
 
 ---
@@ -251,6 +267,12 @@ describe('RBAC Transition Guard', () => {
 
   it('rejects KITCHEN_STAFF attempting READY -> DELIVERED', () => {
     expect(canRoleTransitionStatus('KITCHEN_STAFF', 'READY', 'DELIVERED')).toBe(false);
+  });
+
+  it('blocks AWAITING_PAYMENT -> CONFIRMED for all roles (webhook-only transition)', () => {
+    expect(canRoleTransitionStatus('ADMIN', 'AWAITING_PAYMENT', 'CONFIRMED')).toBe(false);
+    expect(canRoleTransitionStatus('SYSTEM_ADMIN', 'AWAITING_PAYMENT', 'CONFIRMED')).toBe(false);
+    expect(canRoleTransitionStatus('KITCHEN_STAFF', 'AWAITING_PAYMENT', 'CONFIRMED')).toBe(false);
   });
 
   it('allows DELIVERY_AGENT to transition READY -> OUT_FOR_DELIVERY -> DELIVERED', () => {
@@ -281,6 +303,10 @@ export function canRoleTransitionStatus(
   fromStatus: FulfillmentStatus,
   toStatus: FulfillmentStatus
 ): boolean {
+  // The AWAITING_PAYMENT -> CONFIRMED transition is webhook-only.
+  // No role — including ADMIN — may manually trigger it.
+  if (fromStatus === 'AWAITING_PAYMENT' && toStatus === 'CONFIRMED') return false;
+
   if (role === 'SYSTEM_ADMIN' || role === 'ADMIN') return true;
 
   if (role === 'KITCHEN_STAFF') {
@@ -374,11 +400,10 @@ export function calculateOrderTotal(items: LineItemPriceInput[]): string {
 ```typescript
 'use server';
 
-import { PrismaClient } from '@prisma/client';
 import { z } from 'zod';
+import { Prisma } from '@prisma/client';
+import { prisma } from '@/lib/prisma';
 import { calculateOrderTotal } from '@/lib/pricing';
-
-const prisma = new PrismaClient();
 
 const CreateOrderSchema = z.object({
   branchId: z.string().min(1),
@@ -445,9 +470,9 @@ export async function createInstantOrderAction(input: z.infer<typeof CreateOrder
     for (let i = 0; i < validated.items.length; i++) {
       const cartItem = validated.items[i];
       const liveItem = menuItems.find((m) => m.id === cartItem.menuItemId)!;
-      let unitPrice = liveItem.basePrice;
+      let unitPrice = new Prisma.Decimal(liveItem.basePrice.toString());
       for (const mod of cartItem.selectedModifiers) {
-        unitPrice = unitPrice.add(mod.priceDelta);
+        unitPrice = unitPrice.add(new Prisma.Decimal(mod.priceDelta));
       }
 
       await tx.instantOrderItem.create({
@@ -526,42 +551,66 @@ export async function GET(req: NextRequest) {
 
 ```typescript
 import { NextRequest, NextResponse } from 'next/server';
-import { PrismaClient } from '@prisma/client';
+import { createHmac } from 'crypto';
+import { prisma } from '@/lib/prisma';
 
-const prisma = new PrismaClient();
+// Paystack: x-paystack-signature header contains HMAC-SHA512 of raw body
+function verifyPaystackSignature(rawBody: string, signature: string): boolean {
+  const secret = process.env.PAYSTACK_SECRET_KEY;
+  if (!secret) return false;
+  const hash = createHmac('sha512', secret).update(rawBody).digest('hex');
+  return hash === signature;
+}
 
 export async function POST(req: NextRequest) {
-  const body = await req.json();
-  const transactionRef = body.data?.reference;
+  const rawBody = await req.text();
+  const signature = req.headers.get('x-paystack-signature') ?? '';
+
+  if (!verifyPaystackSignature(rawBody, signature)) {
+    return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
+  }
+
+  const body = JSON.parse(rawBody);
+  const transactionRef = body.data?.reference as string | undefined;
 
   if (!transactionRef) {
     return NextResponse.json({ error: 'Missing payment reference' }, { status: 400 });
   }
 
-  // Idempotency check via transaction
-  const updatedOrder = await prisma.$transaction(async (tx) => {
-    const existing = await tx.instantOrder.findUnique({
-      where: { paymentReference: transactionRef },
+  try {
+    // Rely on the @unique constraint on paymentReference for idempotency.
+    // If this reference was already processed, the update will match 0 rows
+    // (paymentStatus filter) rather than throwing, giving us safe re-entrancy.
+    const result = await prisma.$transaction(async (tx) => {
+      const updated = await tx.instantOrder.updateMany({
+        where: {
+          orderNumber: body.data?.metadata?.orderNumber as string,
+          paymentStatus: 'PENDING',
+          // Extra guard: only process orders still awaiting payment
+          status: 'AWAITING_PAYMENT',
+        },
+        data: {
+          paymentStatus: 'PAID',
+          status: 'CONFIRMED',
+          paymentReference: transactionRef,
+        },
+      });
+      return updated;
     });
 
-    if (existing) {
-      return existing; // Already processed
+    // result.count === 0 means already processed (idempotent replay)
+    return NextResponse.json({ status: 'success', processed: result.count });
+  } catch (err: unknown) {
+    // Catch @unique constraint violation on paymentReference (true duplicate)
+    if (
+      err instanceof Error &&
+      err.message.includes('Unique constraint') &&
+      err.message.includes('paymentReference')
+    ) {
+      return NextResponse.json({ status: 'duplicate', message: 'Already processed' });
     }
-
-    return await tx.instantOrder.updateMany({
-      where: {
-        orderNumber: body.data?.metadata?.orderNumber,
-        paymentStatus: 'PENDING',
-      },
-      data: {
-        paymentStatus: 'PAID',
-        status: 'CONFIRMED',
-        paymentReference: transactionRef,
-      },
-    });
-  });
-
-  return NextResponse.json({ status: 'success', order: updatedOrder });
+    throw err;
+  }
 }
 ```
 
@@ -569,7 +618,7 @@ export async function POST(req: NextRequest) {
 
 ```bash
 git add app/api/kitchen/stream/route.ts app/api/webhooks/payment/route.ts
-git commit -m "feat(api): add role-authenticated SSE kitchen stream and idempotent payment webhook"
+git commit -m "feat(api): add role-authenticated SSE kitchen stream and idempotent Paystack payment webhook with signature verification"
 ```
 
 ---
@@ -693,11 +742,25 @@ export function BentoGrid({
           This location is currently closed for orders.
         </div>
       )}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {items.map((item) => (
-          <BentoCard key={item.id} {...item} onSelect={() => onSelectItem(item.id)} />
-        ))}
-      </div>
+      {items.length === 0 ? (
+        <div className="flex flex-col items-center justify-center gap-6 py-24 text-center">
+          <div className="text-7xl select-none" aria-hidden="true">🍽️</div>
+          <p className="text-2xl font-semibold text-white">Your plate is waiting!</p>
+          <p className="text-neutral-400">Pick a signature Bento combo to start.</p>
+          <a
+            href="#menu"
+            className="mt-2 rounded-full bg-red-600 px-8 py-3 text-sm font-semibold text-white transition hover:bg-red-500"
+          >
+            Explore the Menu
+          </a>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {items.map((item) => (
+            <BentoCard key={item.id} {...item} onSelect={() => onSelectItem(item.id)} />
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -738,6 +801,10 @@ git commit -m "feat(ui): implement BentoGrid with GSAP staggered entrance and WC
 ---
 
 ## Self-Review Checklist
-- [x] Spec coverage: Relational schema, immutable order lines, RBAC state guards, SSE kitchen stream, Bento Grid UI, edge states.
-- [x] No placeholders: All code blocks contain complete, working TypeScript, Prisma schema, and SQL logic.
-- [x] Type consistency: Strict Decimal typing, matching enum names (`FulfillmentStatus`, `PaymentStatus`).
+- [ ] Prisma schema generated, singleton created, verification test passing.
+- [ ] RBAC guard covers all role/transition combinations including webhook-only `AWAITING_PAYMENT → CONFIRMED` block.
+- [ ] `createInstantOrderAction` recalculates pricing server-side with `Prisma.Decimal`, never trusts client totals.
+- [ ] Webhook handler verifies Paystack HMAC-SHA512 signature before processing any state change.
+- [ ] SSE route rejects unauthenticated and `CUSTOMER`-role connections before establishing stream.
+- [ ] Bento Grid renders empty state, branch-closed banner, and grayscale unavailable item states.
+- [ ] All `PrismaClient` usage flows through `lib/prisma.ts` singleton (no inline `new PrismaClient()`).

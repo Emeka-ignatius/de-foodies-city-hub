@@ -35,7 +35,7 @@ All three order types share core kitchen infrastructure (recipes, inventory, sta
 * **`Branch`:** First-class model (`id`, `name`, `address`, `phone`, `isActive`) representing kitchen locations.
 * **`BranchMenuItem` (Join Table):** Maps items to locations (`id`, `branchId` [FK -> Branch], `menuItemId` [FK -> MenuItem], `isAvailableAtBranch` [Boolean, default true], `branchPriceOverride` [Decimal, nullable — falls back to MenuItem.basePrice if null]).
 * **`Category`:** Menu navigation groups (`id`, `title`, `slug`, `displayOrder`, `isFeatured`).
-* **`MenuItem`:** Core product model (`id`, `title`, `slug`, `description`, `basePrice` [Decimal], `imageUrl`, `isBentoCombo`, `isAvailable`, `prepTimeMinutes`). Branch-agnostic shared recipe/photo catalog.
+* **`MenuItem`:** Core product model (`id`, `title`, `slug`, `description`, `basePrice` [Decimal], `imageUrl`, `isBentoCombo`, `isAvailable`, `prepTimeMinutes`, `categoryId` [FK -> Category]). Branch-agnostic shared recipe/photo catalog.
 * **`ModifierGroup`:** Customization groups (`id`, `name`, `isRequired`, `minSelect`, `maxSelect`, `menuItemId`).
 * **`ModifierOption`:** Individual choices (`id`, `name`, `priceDelta` [Decimal], `isAvailable`, `modifierGroupId`).
 
@@ -56,7 +56,7 @@ All three order types share core kitchen infrastructure (recipes, inventory, sta
   * Stores relational foreign keys (`menuItemId`, `orderId`) alongside **immutable snapshot fields**: `itemNameSnapshot`, `unitPriceSnapshot` [Decimal], `modifiersSnapshotJson`, and `quantity`.
   * Guarantees that future menu price edits or modifier updates never alter historical order totals or customer receipts.
 * **Staff Accountability Trail (`OrderStatusHistory`):**
-  * Tracks every state change (`orderId`, `status`, `changedByUserId`, `timestamp`, `note`) to audit staff actions and calculate real vs. estimated prep/delivery times.
+  * Tracks every state change (`orderId`, `status`, `changedByUserId` [nullable — null when transition is triggered by a system process such as a payment webhook], `timestamp`, `note`) to audit staff actions and calculate real vs. estimated prep/delivery times.
 
 ---
 
@@ -120,9 +120,14 @@ All three order types share core kitchen infrastructure (recipes, inventory, sta
 
 1. **Snapshot Immutability Verification:**
    * Automated test asserting that altering a `MenuItem.basePrice` or `ModifierOption.priceDelta` after order creation does not modify `InstantOrderItem.unitPriceSnapshot`, `modifiersSnapshotJson`, or `InstantOrder.totalAmount`.
-2. **Transition-Gated RBAC Verification:**
-   * Asserting that `KITCHEN_STAFF` attempting `READY -> DELIVERED` throws an unauthorized transition error, and that unpaid (`AWAITING_PAYMENT`) orders cannot be transitioned to `PREPARING`.
+2. **Transition-Gated RBAC Verification (`lib/auth-guard.ts`):**
+   * `KITCHEN_STAFF` can transition `CONFIRMED → PREPARING → READY` but is rejected for `READY → DELIVERED`.
+   * `DELIVERY_AGENT` can transition `READY → OUT_FOR_DELIVERY → DELIVERED` but not any kitchen-phase state.
+   * `ADMIN` / `SYSTEM_ADMIN` may perform any transition or cancellation.
+   * No role (including `ADMIN`) may manually trigger `AWAITING_PAYMENT → CONFIRMED` — this transition is reserved exclusively for the payment webhook handler.
 3. **Webhook Idempotency Verification:**
-   * Simulating duplicate payment webhook POST payloads with the same `paymentReference` ensuring exactly one state transition occurs.
+   * Simulating duplicate payment webhook POST payloads with the same `paymentReference` ensuring exactly one state transition occurs (enforced via `@unique` constraint on `InstantOrder.paymentReference`).
 4. **Precision Decimal Calculation Tests:**
-   * Verifying zero floating-point rounding errors across multi-item orders with complex modifier price deltas.
+   * Verifying zero floating-point rounding errors across multi-item orders with complex modifier price deltas using `Prisma.Decimal` arithmetic.
+5. **SSE Auth Guard Verification:**
+   * Confirming that unauthenticated requests to `GET /api/kitchen/stream` receive `401`, and requests with `CUSTOMER` role receive `403`, before any stream is established.
