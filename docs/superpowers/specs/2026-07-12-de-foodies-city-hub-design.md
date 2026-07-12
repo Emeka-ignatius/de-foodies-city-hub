@@ -33,8 +33,9 @@ All three order types share core kitchen infrastructure (recipes, inventory, sta
 
 ### 2.2 Shared Kitchen & Branch Catalog
 * **`Branch`:** First-class model (`id`, `name`, `address`, `phone`, `isActive`) representing kitchen locations.
+* **`BranchMenuItem` (Join Table):** Maps items to locations (`id`, `branchId` [FK -> Branch], `menuItemId` [FK -> MenuItem], `isAvailableAtBranch` [Boolean, default true], `branchPriceOverride` [Decimal, nullable — falls back to MenuItem.basePrice if null]).
 * **`Category`:** Menu navigation groups (`id`, `title`, `slug`, `displayOrder`, `isFeatured`).
-* **`MenuItem`:** Core product model (`id`, `title`, `slug`, `description`, `basePrice` [Decimal], `imageUrl`, `isBentoCombo`, `isAvailable`, `prepTimeMinutes`, `branchId`).
+* **`MenuItem`:** Core product model (`id`, `title`, `slug`, `description`, `basePrice` [Decimal], `imageUrl`, `isBentoCombo`, `isAvailable`, `prepTimeMinutes`). Branch-agnostic shared recipe/photo catalog.
 * **`ModifierGroup`:** Customization groups (`id`, `name`, `isRequired`, `minSelect`, `maxSelect`, `menuItemId`).
 * **`ModifierOption`:** Individual choices (`id`, `name`, `priceDelta` [Decimal], `isAvailable`, `modifierGroupId`).
 
@@ -110,6 +111,7 @@ All three order types share core kitchen infrastructure (recipes, inventory, sta
   * Atomically updates `paymentStatus: PAID` and `status: CONFIRMED`.
 * **Real-Time Kitchen Dispatch (Server-Sent Events — SSE):**
   * Kitchen displays connect to `GET /api/kitchen/stream` via SSE.
+  * `GET /api/kitchen/stream` must validate an authenticated session with role `KITCHEN_STAFF`, `ADMIN`, or `SYSTEM_ADMIN` before establishing the SSE connection. Unauthenticated or unauthorized requests are rejected at connection time (`401/403`), not just filtered after connecting.
   * When a payment webhook transitions an order to `CONFIRMED`, the server pushes a zero-latency SSE event to instantly display the order card on the kitchen prep monitor without polling delays.
 
 ---
