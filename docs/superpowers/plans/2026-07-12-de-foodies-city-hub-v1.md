@@ -14,7 +14,8 @@
 
 **Files:**
 - Create: `prisma/schema.prisma`
-- Create: `lib/prisma.ts`
+- Create: `prisma.config.ts`
+- Create: `lib/db.ts`
 - Modify: `package.json`
 - Test: `tests/db/schema.test.ts`
 
@@ -402,7 +403,7 @@ export function calculateOrderTotal(items: LineItemPriceInput[]): string {
 
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
-import { prisma } from '@/lib/prisma';
+import { db } from '@/lib/db';
 import { calculateOrderTotal } from '@/lib/pricing';
 
 const CreateOrderSchema = z.object({
@@ -430,7 +431,7 @@ const CreateOrderSchema = z.object({
 export async function createInstantOrderAction(input: z.infer<typeof CreateOrderSchema>) {
   const validated = CreateOrderSchema.parse(input);
 
-  return await prisma.$transaction(async (tx) => {
+  return await db.$transaction(async (tx) => {
     // 1. Fetch live items & verify branch availability
     const menuItems = await tx.menuItem.findMany({
       where: { id: { in: validated.items.map((i) => i.menuItemId) } },
@@ -552,7 +553,7 @@ export async function GET(req: NextRequest) {
 ```typescript
 import { NextRequest, NextResponse } from 'next/server';
 import { createHmac } from 'crypto';
-import { prisma } from '@/lib/prisma';
+import { db } from '@/lib/db';
 
 // Paystack: x-paystack-signature header contains HMAC-SHA512 of raw body
 function verifyPaystackSignature(rawBody: string, signature: string): boolean {
@@ -581,7 +582,7 @@ export async function POST(req: NextRequest) {
     // Rely on the @unique constraint on paymentReference for idempotency.
     // If this reference was already processed, the update will match 0 rows
     // (paymentStatus filter) rather than throwing, giving us safe re-entrancy.
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await db.$transaction(async (tx) => {
       const updated = await tx.instantOrder.updateMany({
         where: {
           orderNumber: body.data?.metadata?.orderNumber as string,
@@ -807,4 +808,4 @@ git commit -m "feat(ui): implement BentoGrid with GSAP staggered entrance and WC
 - [ ] Webhook handler verifies Paystack HMAC-SHA512 signature before processing any state change.
 - [ ] SSE route rejects unauthenticated and `CUSTOMER`-role connections before establishing stream.
 - [ ] Bento Grid renders empty state, branch-closed banner, and grayscale unavailable item states.
-- [ ] All `PrismaClient` usage flows through `lib/prisma.ts` singleton (no inline `new PrismaClient()`).
+- [ ] All `PrismaClient` usage flows through `lib/db.ts` singleton (no inline `new PrismaClient()`).
