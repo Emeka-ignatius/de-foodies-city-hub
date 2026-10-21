@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { CreateOrderSchema, createInstantOrderAction } from "../../actions/orders";
+import { createInstantOrderAction } from "../../actions/orders";
+import { CreateOrderSchema } from "../../lib/schemas/orders";
 import { FulfillmentType } from "@prisma/client";
+
 
 // Mock db
 vi.mock("../../lib/db", () => {
@@ -16,7 +18,9 @@ vi.mock("../../lib/db", () => {
 const mockTx = {
   branch: {
     findUnique: vi.fn(),
+    findFirst: vi.fn(),
   },
+
   menuItem: {
     findMany: vi.fn(),
   },

@@ -1,0 +1,289 @@
+"use client";
+
+/**
+ * FulfillmentSelector
+ * Delivery / Pickup / Dine-in segmented control with conditional fields.
+ * Calls back with the current fulfillment data whenever it changes.
+ */
+
+import React, { useState } from "react";
+
+export type FulfillmentType = "DELIVERY" | "PICKUP" | "DINE_IN";
+
+export interface FulfillmentData {
+  type: FulfillmentType;
+  // Delivery
+  address?: string;
+  aptFloor?: string;
+  contactPhone?: string;
+  // Pickup
+  branchId?: string;
+  // Dine-in
+  tableNumber?: string;
+}
+
+interface Props {
+  value: FulfillmentData;
+  onChange: (data: FulfillmentData) => void;
+  errors: Partial<Record<keyof FulfillmentData, string>>;
+}
+
+const TABS: { id: FulfillmentType; label: string }[] = [
+  { id: "DELIVERY", label: "Delivery" },
+  { id: "PICKUP", label: "Pickup" },
+  { id: "DINE_IN", label: "Dine-in" },
+];
+
+// Dummy branch list — in production this comes from a server action
+const BRANCHES = [
+  { id: "br_1", name: "De-Foodies City Hub — Downtown" },
+  { id: "br_2", name: "De-Foodies City Hub — Lekki" },
+  { id: "br_3", name: "De-Foodies City Hub — Ikeja" },
+];
+
+function FieldWrapper({
+  label,
+  error,
+  children,
+}: {
+  label: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <label
+        className="block text-xs font-bold uppercase tracking-wider mb-1.5"
+        style={{ color: "var(--brand-secondary-text)" }}
+      >
+        {label}
+      </label>
+      {children}
+      {error && (
+        <p
+          className="mt-1 text-xs font-medium"
+          style={{ color: "var(--brand-error)" }}
+          role="alert"
+        >
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function InputField({
+  placeholder,
+  value,
+  onChange,
+  hasError,
+  type = "text",
+  icon,
+}: {
+  placeholder: string;
+  value: string;
+  onChange: (v: string) => void;
+  hasError?: boolean;
+  type?: string;
+  icon?: React.ReactNode;
+}) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <div
+      className="flex items-center gap-3 px-4 py-3 rounded-xl transition-colors"
+      style={{
+        background: "var(--brand-surface-high)",
+        border: `1px solid ${
+          hasError
+            ? "var(--brand-error)"
+            : focused
+              ? "var(--brand-primary)"
+              : "var(--brand-outline-variant)"
+        }`,
+      }}
+    >
+      {icon && (
+        <span style={{ color: "var(--brand-secondary-text)" }}>{icon}</span>
+      )}
+      <input
+        type={type}
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        className="flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--brand-secondary-text)]"
+        style={{ color: "var(--brand-on-surface)" }}
+      />
+    </div>
+  );
+}
+
+export const FulfillmentSelector: React.FC<Props> = ({
+  value,
+  onChange,
+  errors,
+}) => {
+  const setType = (type: FulfillmentType) =>
+    onChange({ ...value, type });
+
+  const set = (key: keyof FulfillmentData, v: string) =>
+    onChange({ ...value, [key]: v });
+
+  const pinIcon = (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z" />
+      <circle cx="12" cy="10" r="3" />
+    </svg>
+  );
+
+  return (
+    <div
+      className="rounded-2xl p-5"
+      style={{
+        background: "var(--brand-surface)",
+        border: "1px solid var(--glass-border)",
+      }}
+    >
+      <h3
+        className="font-heading font-bold text-sm mb-4"
+        style={{ color: "var(--brand-on-surface)" }}
+      >
+        How would you like your order?
+      </h3>
+
+      {/* Segmented tabs */}
+      <div
+        className="flex rounded-xl p-1 mb-5"
+        style={{ background: "var(--brand-surface-high)" }}
+        role="tablist"
+        aria-label="Fulfillment type"
+      >
+        {TABS.map((tab) => {
+          const isActive = value.type === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => setType(tab.id)}
+              className="flex-1 py-2 text-sm font-bold rounded-lg transition-all duration-200"
+              style={{
+                background: isActive ? "var(--brand-primary)" : "transparent",
+                color: isActive
+                  ? "var(--brand-on-primary)"
+                  : "var(--brand-secondary-text)",
+              }}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ── Delivery fields ── */}
+      {value.type === "DELIVERY" && (
+        <div className="space-y-4">
+          <FieldWrapper label="Delivery Address" error={errors.address}>
+            <InputField
+              placeholder="14 Victoria Island Road, Lagos"
+              value={value.address ?? ""}
+              onChange={(v) => set("address", v)}
+              hasError={!!errors.address}
+              icon={pinIcon}
+            />
+          </FieldWrapper>
+
+          <div className="grid grid-cols-2 gap-3">
+            <FieldWrapper label="Apt / Floor">
+              <InputField
+                placeholder="Optional"
+                value={value.aptFloor ?? ""}
+                onChange={(v) => set("aptFloor", v)}
+              />
+            </FieldWrapper>
+            <FieldWrapper label="Contact" error={errors.contactPhone}>
+              <InputField
+                placeholder="0801 234 5678"
+                value={value.contactPhone ?? ""}
+                onChange={(v) => set("contactPhone", v)}
+                hasError={!!errors.contactPhone}
+                type="tel"
+              />
+            </FieldWrapper>
+          </div>
+        </div>
+      )}
+
+      {/* ── Pickup fields ── */}
+      {value.type === "PICKUP" && (
+        <div>
+          <FieldWrapper label="Pick-up Branch" error={errors.branchId}>
+            <div
+              className="relative rounded-xl"
+              style={{
+                background: "var(--brand-surface-high)",
+                border: `1px solid ${errors.branchId ? "var(--brand-error)" : "var(--brand-outline-variant)"}`,
+              }}
+            >
+              <select
+                value={value.branchId ?? ""}
+                onChange={(e) => set("branchId", e.target.value)}
+                className="w-full bg-transparent text-sm px-4 py-3 outline-none appearance-none pr-10"
+                style={{ color: value.branchId ? "var(--brand-on-surface)" : "var(--brand-secondary-text)" }}
+              >
+                <option value="" disabled>
+                  Select a branch…
+                </option>
+                {BRANCHES.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+              {/* chevron */}
+              <svg
+                className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+                style={{ color: "var(--brand-secondary-text)" }}
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </div>
+          </FieldWrapper>
+        </div>
+      )}
+
+      {/* ── Dine-in fields ── */}
+      {value.type === "DINE_IN" && (
+        <FieldWrapper label="Table Number" error={errors.tableNumber}>
+          <InputField
+            placeholder="e.g. Table 7"
+            value={value.tableNumber ?? ""}
+            onChange={(v) => set("tableNumber", v)}
+            hasError={!!errors.tableNumber}
+          />
+        </FieldWrapper>
+      )}
+    </div>
+  );
+};

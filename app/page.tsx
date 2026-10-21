@@ -1,28 +1,23 @@
 import React from "react";
-import { Navbar } from "../components/layout/Navbar";
-import { HeroSection } from "../components/home/HeroSection";
 import { HomeClientSection } from "../components/home/HomeClientSection";
 import { getPublicMenuCatalog } from "../lib/menu-service";
-import { auth } from "../auth";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = {
+  title: "De-Foodies City Hub — Order Authentic Nigerian Food Online",
+  description:
+    "Browse our full menu of Jollof Rice, Egusi Soup, Suya, and more. Fast delivery, pickup, and dine-in. Start your order today.",
+};
 
 export default async function Home() {
   const { items, isBranchActive, branchName } = await getPublicMenuCatalog();
 
   return (
-    <main className="min-h-screen bg-neutral-950 text-white selection:bg-amber-400 selection:text-neutral-950">
-     
-      <HeroSection
-        branchName={branchName}
-        isBranchActive={isBranchActive}
-      />
-
-      <HomeClientSection
-        items={items}
-        isBranchActive={isBranchActive}
-        branchName={branchName}
-      />
-    </main>
+    <HomeClientSection
+      items={items}
+      isBranchActive={isBranchActive}
+      branchName={branchName}
+    />
   );
 }

@@ -1,0 +1,116 @@
+import type { BentoMenuItem } from "@/components/bento/BentoCard";
+
+// ─── Cart ──────────────────────────────────────────────────────
+
+export interface ISelectedModifier {
+  groupId: string;
+  groupName: string;
+  optionId: string;
+  optionName: string;
+  /** Price delta in Naira (not kobo) — consistent with basePrice */
+  priceDelta: number;
+}
+
+export interface ICartItem {
+  /** Unique cart line key — itemId + sorted modifier option IDs */
+  cartLineId: string;
+  menuItemId: string;
+  title: string;
+  imageUrl: string | null;
+  unit: string | null;
+  /** Base price in Naira */
+  basePrice: number;
+  selectedModifiers: ISelectedModifier[];
+  /** base + all modifier deltas */
+  lineUnitPrice: number;
+  quantity: number;
+  /** lineUnitPrice × quantity */
+  lineTotal: number;
+  /** Can go stale if item sells out mid-session */
+  isAvailable: boolean;
+}
+
+export interface ICartState {
+  items: ICartItem[];
+  /** Cart drawer visibility */
+  isOpen: boolean;
+}
+
+// ─── Modifiers ────────────────────────────────────────────────
+
+export interface IModifierOption {
+  id: string;
+  name: string;
+  /** Stored as string to match Prisma Decimal serialisation; parse before arithmetic */
+  priceDelta: string;
+}
+
+export interface IModifierGroup {
+  id: string;
+  name: string;
+  isRequired: boolean;
+  options: IModifierOption[];
+}
+
+// ─── Component Props ──────────────────────────────────────────
+
+export interface ItemDetailModalProps {
+  item: BentoMenuItem | null;
+  onClose: () => void;
+}
+
+export interface IClientShellProps {
+  children: React.ReactNode;
+  userEmail?: string | null;
+  userRole?: string | null;
+}
+
+// ─── Order Tracking & Snapshot ────────────────────────────────
+export type TrackingFulfillmentType = "delivery" | "pickup" | "dine-in";
+
+export type TrackingStatusStep =
+  | "confirmed"
+  | "preparing"
+  | "ready"
+  | "out_for_delivery"
+  | "delivered"
+  | "cancelled";
+
+export interface ITrackingSnapshotItem {
+  id: string;
+  title: string;
+  unit: string | null;
+  imageUrl: string | null;
+  quantity: number;
+  lineUnitPrice: number;
+  lineTotal: number;
+  selectedModifiers: {
+    groupName: string;
+    optionName: string;
+    priceDelta: number;
+  }[];
+}
+
+export interface ITrackingOrderSnapshot {
+  orderId: string;
+  orderNumber: string;
+  placedAt: string;
+  fulfillmentType: TrackingFulfillmentType;
+  fulfillmentDetails: {
+    address?: string;
+    phone?: string;
+    branch?: string;
+    tableNumber?: string;
+  };
+  status: TrackingStatusStep;
+  estimatedMinutesRemaining: number;
+  isDelayed: boolean;
+  delayMessage?: string;
+  cancellationReason?: string;
+  items: ITrackingSnapshotItem[];
+  subtotal: number;
+  deliveryFee: number;
+  taxAndFees: number;
+  total: number;
+}
+

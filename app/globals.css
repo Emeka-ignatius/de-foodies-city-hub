@@ -4,127 +4,275 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* ─── Tailwind Theme Bridge ────────────────────────────────── */
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-sans);
+
+  /* Font stacks */
+  --font-sans: var(--font-inter);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
+  --font-heading: var(--font-montserrat);
+
+  /* Radius scale from DESIGN.md */
+  --radius-sm:  0.25rem;   /* 4px  */
+  --radius:     0.5rem;    /* 8px  */
+  --radius-md:  0.75rem;   /* 12px */
+  --radius-lg:  1rem;      /* 16px */
+  --radius-xl:  1.5rem;    /* 24px */
+  --radius-full: 9999px;
+
+  /* Brand colour aliases available as Tailwind colours */
+  --color-brand-primary:          var(--brand-primary);
+  --color-brand-primary-dim:      var(--brand-primary-dim);
+  --color-brand-on-primary:       var(--brand-on-primary);
+  --color-brand-surface:          var(--brand-surface);
+  --color-brand-surface-high:     var(--brand-surface-high);
+  --color-brand-surface-highest:  var(--brand-surface-highest);
+  --color-brand-bg:               var(--brand-bg);
+  --color-brand-warning:          var(--brand-warning);
+  --color-brand-success:          var(--brand-success);
+  --color-brand-error:            var(--brand-error);
+  --color-brand-on-surface:       var(--brand-on-surface);
+  --color-brand-secondary-text:   var(--brand-secondary-text);
+  --color-brand-outline:          var(--brand-outline);
+  --color-brand-outline-variant:  var(--brand-outline-variant);
+
+  /* Shadcn bridge */
+  --color-sidebar-ring:                  var(--sidebar-ring);
+  --color-sidebar-border:                var(--sidebar-border);
+  --color-sidebar-accent-foreground:     var(--sidebar-accent-foreground);
+  --color-sidebar-accent:                var(--sidebar-accent);
+  --color-sidebar-primary-foreground:    var(--sidebar-primary-foreground);
+  --color-sidebar-primary:               var(--sidebar-primary);
+  --color-sidebar-foreground:            var(--sidebar-foreground);
+  --color-sidebar:                       var(--sidebar);
+  --color-chart-5:   var(--chart-5);
+  --color-chart-4:   var(--chart-4);
+  --color-chart-3:   var(--chart-3);
+  --color-chart-2:   var(--chart-2);
+  --color-chart-1:   var(--chart-1);
+  --color-ring:      var(--ring);
+  --color-input:     var(--input);
+  --color-border:    var(--border);
+  --color-destructive:         var(--destructive);
+  --color-accent-foreground:   var(--accent-foreground);
+  --color-accent:              var(--accent);
+  --color-muted-foreground:    var(--muted-foreground);
+  --color-muted:               var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --color-secondary:           var(--secondary);
+  --color-primary-foreground:  var(--primary-foreground);
+  --color-primary:             var(--primary);
+  --color-popover-foreground:  var(--popover-foreground);
+  --color-popover:             var(--popover);
+  --color-card-foreground:     var(--card-foreground);
+  --color-card:                var(--card);
 }
 
+/* ─── Root (Dark-mode always active) ───────────────────────── */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  /* === De-Foodies Brand Tokens === */
+  --brand-primary:         #D1B3FF;   /* Lavender — high-intent CTAs, active states  */
+  --brand-primary-dim:     #B89AE8;   /* Lavender dimmed — hover / pressed           */
+  --brand-on-primary:      #1A0A33;   /* Text on lavender backgrounds                */
+  --brand-primary-container: #5B4184; /* Container behind primary elements           */
+
+  --brand-bg:              #0F0D12;   /* surface-container-lowest — page background  */
+  --brand-surface:         #151217;   /* surface — default card bg                  */
+  --brand-surface-high:    #2C292E;   /* surface-container-high                     */
+  --brand-surface-highest: #373439;   /* surface-container-highest — elevated cards  */
+
+  --brand-on-surface:      #E7E0E7;   /* primary text on dark surfaces               */
+  --brand-secondary-text:  #7A767B;   /* secondary / placeholder text                */
+  --brand-outline:         #958E9A;   /* borders default                             */
+  --brand-outline-variant: #4A454F;   /* subtle borders                              */
+
+  --brand-warning:         #CCC460;   /* Warm yellow — sold-out, prep badges         */
+  --brand-success:         #4ADE80;   /* Green — active/open status                  */
+  --brand-error:           #F87171;   /* Red — errors, cancellations                 */
+  --brand-error-container: #93000A;
+
+  /* Glassmorphism */
+  --glass-bg:          rgba(0, 0, 0, 0.60);
+  --glass-border:      rgba(255, 255, 255, 0.10);
+  --scrim-overlay:     rgba(23, 23, 23, 0.85);
+
+  /* Spacing */
+  --grid-gutter:              1.5rem;
+  --bento-gap:                1rem;
+  --container-padding-mobile: 1.25rem;
+  --container-padding-desktop: 4rem;
+
+  /* Font families */
+  --font-montserrat: "Montserrat", system-ui, sans-serif;
+  --font-inter:      "Inter", system-ui, sans-serif;
+
+  /* === Shadcn / Tailwind semantic tokens (dark theme values) === */
+  --background:            #0F0D12;
+  --foreground:            #E7E0E7;
+  --card:                  #1D1B1F;
+  --card-foreground:       #E7E0E7;
+  --popover:               #211F23;
+  --popover-foreground:    #E7E0E7;
+  --primary:               #D1B3FF;
+  --primary-foreground:    #1A0A33;
+  --secondary:             #2C292E;
+  --secondary-foreground:  #E7E0E7;
+  --muted:                 #211F23;
+  --muted-foreground:      #7A767B;
+  --accent:                #2C292E;
+  --accent-foreground:     #E7E0E7;
+  --destructive:           #F87171;
+  --border:                rgba(255, 255, 255, 0.08);
+  --input:                 rgba(255, 255, 255, 0.10);
+  --ring:                  #D1B3FF;
+
+  /* Charts (lavender scale) */
+  --chart-1: #D1B3FF;
+  --chart-2: #B89AE8;
+  --chart-3: #9A7FCF;
+  --chart-4: #7C64B6;
+  --chart-5: #5E499D;
+
+  --radius: 0.5rem;
+
+  /* Sidebar */
+  --sidebar:                   #151217;
+  --sidebar-foreground:        #E7E0E7;
+  --sidebar-primary:           #D1B3FF;
+  --sidebar-primary-foreground: #1A0A33;
+  --sidebar-accent:            #2C292E;
+  --sidebar-accent-foreground: #E7E0E7;
+  --sidebar-border:            rgba(255, 255, 255, 0.08);
+  --sidebar-ring:              #D1B3FF;
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-}
-
+/* ─── Base Layer ───────────────────────────────────────────── */
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    box-sizing: border-box;
   }
-  body {
-    @apply bg-background text-foreground;
-  }
+
   html {
-    @apply font-sans;
+    /* Always dark — De-Foodies default mode */
+    color-scheme: dark;
+    height: 100%;
+    font-family: var(--font-inter), system-ui, sans-serif;
+  }
+
+  body {
+    background-color: var(--brand-bg);
+    color: var(--brand-on-surface);
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Heading font — apply via `font-heading` utility class */
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-montserrat), system-ui, sans-serif;
+  }
+
+  /* Smooth scrolling */
+  html {
+    scroll-behavior: smooth;
+  }
+
+  /* Remove default focus outline on mouse; keep for keyboard */
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+}
+
+/* ─── Utilities ────────────────────────────────────────────── */
+@layer utilities {
+  /* Font families */
+  .font-heading {
+    font-family: var(--font-montserrat), system-ui, sans-serif;
+  }
+  .font-body {
+    font-family: var(--font-inter), system-ui, sans-serif;
+  }
+
+  /* Tabular figures — always use for prices, times, counts */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+  }
+
+  /* Glassmorphism helpers */
+  .glass {
+    background-color: var(--glass-bg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border);
+  }
+  .glass-border {
+    border: 1px solid var(--glass-border);
+  }
+
+  /* Scrim overlay — WCAG AA text legibility over imagery */
+  .scrim {
+    background-color: var(--scrim-overlay);
+  }
+
+  /* Hide scrollbar but keep functionality */
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Bento card hover interaction */
+  .bento-hover {
+    transition: transform 200ms ease, border-color 200ms ease;
+  }
+  .bento-hover:hover {
+    transform: scale(1.02);
+  }
+
+  /* Brand pill badge */
+  .pill-brand {
+    background-color: var(--brand-primary);
+    color: var(--brand-on-primary);
+    font-family: var(--font-inter), sans-serif;
+    font-size: 0.6875rem;    /* 11px */
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 0.25rem 0.625rem;
+    border-radius: 9999px;
+  }
+
+  /* Sold-out badge */
+  .pill-sold-out {
+    background-color: var(--brand-warning);
+    color: #1A1600;
+    font-family: var(--font-inter), sans-serif;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 0.25rem 0.625rem;
+    border-radius: 9999px;
+  }
+
+  /* App-shell: full-viewport layout, inner content scrolls */
+  .app-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .app-shell-content {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
   }
 }

@@ -1,0 +1,45 @@
+import React from "react";
+import Link from "next/link";
+import { auth } from "../../auth";
+import { homeForRole } from "../../lib/roles";
+import { SignOutButton } from "../../components/admin/SignOutButton";
+
+export default async function DeliveryLayout({ children }: { children: React.ReactNode }) {
+  const session = await auth();
+  const role = session?.user?.role;
+  const allowed = role === "DELIVERY_AGENT" || role === "ADMIN" || role === "SYSTEM_ADMIN";
+
+  if (!allowed) {
+    return (
+      <div className="min-h-screen bg-[#121212] text-white flex flex-col items-center justify-center p-6 text-center">
+        <h1 className="text-2xl font-extrabold">Delivery Access Required</h1>
+        <p className="mt-2 text-base text-[#7A767B] max-w-md">
+          {role ? "Your account doesn't have access to deliveries." : "Sign in with a delivery agent account to see your deliveries."}
+        </p>
+        <Link
+          href={role ? homeForRole(role) : "/login?callbackUrl=/delivery"}
+          className="mt-6 h-14 px-8 rounded-2xl bg-[#D1B3FF] text-[#121212] text-lg font-extrabold inline-flex items-center"
+        >
+          {role ? "Go to my dashboard" : "Sign In"}
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#121212] text-white">
+      <header className="h-14 px-4 flex items-center justify-between border-b border-white/10">
+        <span className="font-extrabold text-lg">
+          <span className="text-[#D1B3FF]">DF</span> Deliveries
+        </span>
+        <div className="flex items-center gap-5">
+          <Link href="/" className="text-sm font-bold text-[#7A767B]">
+            Customer View ↗
+          </Link>
+          <SignOutButton className="text-sm font-bold text-[#7A767B] hover:text-red-400" />
+        </div>
+      </header>
+      <main className="max-w-2xl mx-auto px-4 py-6">{children}</main>
+    </div>
+  );
+}

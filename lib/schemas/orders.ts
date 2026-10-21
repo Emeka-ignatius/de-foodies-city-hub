@@ -1,0 +1,27 @@
+import { z } from "zod";
+import { FulfillmentType } from "@prisma/client";
+
+export const CreateOrderSchema = z.object({
+  branchId: z.string().min(1),
+  fulfillmentType: z.nativeEnum(FulfillmentType),
+  deliveryAddress: z.string().optional(),
+  tableNumber: z.string().optional(),
+  guestName: z.string().optional(),
+  guestEmail: z.string().email().optional(),
+  guestPhone: z.string().optional(),
+  userId: z.string().optional(),
+  items: z.array(
+    z.object({
+      menuItemId: z.string().min(1),
+      quantity: z.number().int().min(1),
+      selectedModifiers: z.array(
+        z.object({
+          name: z.string(),
+          priceDelta: z.string(),
+        })
+      ),
+    })
+  ).min(1),
+});
+
+export type CreateOrderInput = z.infer<typeof CreateOrderSchema>;

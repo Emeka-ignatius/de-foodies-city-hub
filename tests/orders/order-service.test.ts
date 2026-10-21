@@ -1,0 +1,143 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+
+const { tx, mockDb } = vi.hoisted(() => {
+  const tx = {
+    instantOrder: { updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
+    orderStatusHistory: { create: vi.fn() },
+  };
+  const mockDb = {
+    instantOrder: { findUnique: vi.fn(), updateMany: vi.fn() },
+    orderStatusHistory: { create: vi.fn() },
+    $transaction: vi.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)),
+  };
+  return { tx, mockDb };
+});
+vi.mock("../../lib/db", () => ({ db: mockDb }));
+
+import { markOrderPaid, changeOrderStatus, reportDeliveryIssue } from "../../lib/order-service";
+import { orderBus } from "../../lib/order-events";
+
+const order = {
+  id: "o1",
+  orderNumber: "DF-1",
+  branchId: "b1",
+  status: "AWAITING_PAYMENT",
+  paymentStatus: "PENDING",
+  totalAmount: "10000.00",
+  fulfillmentType: "DELIVERY",
+  createdAt: new Date(),
+  items: [{ quantity: 2 }],
+};
+
+describe("markOrderPaid", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("rejects when paid amount differs from server total", async () => {
+    mockDb.instantOrder.findUnique.mockResolvedValueOnce(order);
+    // payable = 10000 + 1500 delivery + 750 tax = 12250 NGN
+    await expect(markOrderPaid({ orderNumber: "DF-1", reference: "r", paidKobo: 1000000 })).rejects.toThrow(
+      "Paid amount does not match"
+    );
+    expect(mockDb.$transaction).not.toHaveBeenCalled();
+  });
+
+  it("confirms order, writes history and broadcasts once", async () => {
+    mockDb.instantOrder.findUnique.mockResolvedValue({ ...order, status: "CONFIRMED" });
+    tx.instantOrder.updateMany.mockResolvedValueOnce({ count: 1 });
+    tx.instantOrder.findUniqueOrThrow.mockResolvedValueOnce(order);
+    const seen = vi.fn();
+    orderBus.once("order", seen);
+
+    const res = await markOrderPaid({ orderNumber: "DF-1", reference: "r", paidKobo: 1225000 });
+
+    expect(res.processed).toBe(1);
+    expect(tx.orderStatusHistory.create).toHaveBeenCalled();
+    expect(seen).toHaveBeenCalledWith(expect.objectContaining({ orderNumber: "DF-1", type: "order.paid" }));
+  });
+
+  it("is idempotent on replay", async () => {
+    mockDb.instantOrder.findUnique.mockResolvedValue(order);
+    tx.instantOrder.updateMany.mockResolvedValueOnce({ count: 0 });
+    const res = await markOrderPaid({ orderNumber: "DF-1", reference: "r", paidKobo: 1225000 });
+    expect(res.processed).toBe(0);
+    expect(tx.orderStatusHistory.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("changeOrderStatus", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const paid = { ...order, status: "CONFIRMED", paymentStatus: "PAID" };
+
+  it("blocks unpaid orders", async () => {
+    mockDb.instantOrder.findUnique.mockResolvedValueOnce(order);
+    await expect(
+      changeOrderStatus({ orderId: "o1", to: "PREPARING" as never, role: "KITCHEN_STAFF" as never, userId: "u" })
+    ).rejects.toThrow("not been paid");
+  });
+
+  it("blocks a role that may not make the transition", async () => {
+    mockDb.instantOrder.findUnique.mockResolvedValueOnce(paid);
+    await expect(
+      changeOrderStatus({ orderId: "o1", to: "DELIVERED" as never, role: "KITCHEN_STAFF" as never, userId: "u" })
+    ).rejects.toThrow("cannot move order");
+  });
+
+  it("advances and records history for kitchen staff", async () => {
+    mockDb.instantOrder.findUnique.mockResolvedValue(paid);
+    mockDb.instantOrder.updateMany.mockResolvedValueOnce({ count: 1 });
+    const res = await changeOrderStatus({
+      orderId: "o1",
+      to: "PREPARING" as never,
+      role: "KITCHEN_STAFF" as never,
+      userId: "u",
+    });
+    expect(res.status).toBe("PREPARING");
+    expect(mockDb.orderStatusHistory.create).toHaveBeenCalled();
+  });
+
+  it("fails if another staff member already moved the order", async () => {
+    mockDb.instantOrder.findUnique.mockResolvedValueOnce(paid);
+    mockDb.instantOrder.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(
+      changeOrderStatus({ orderId: "o1", to: "PREPARING" as never, role: "KITCHEN_STAFF" as never, userId: "u" })
+    ).rejects.toThrow("updated by someone else");
+  });
+});
+
+describe("delivery flow", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const ready = { ...order, status: "READY", paymentStatus: "PAID" };
+
+  it("lets a delivery agent dispatch a delivery order", async () => {
+    mockDb.instantOrder.findUnique.mockResolvedValue(ready);
+    mockDb.instantOrder.updateMany.mockResolvedValueOnce({ count: 1 });
+    const res = await changeOrderStatus({
+      orderId: "o1",
+      to: "OUT_FOR_DELIVERY" as never,
+      role: "DELIVERY_AGENT" as never,
+      userId: "rider",
+    });
+    expect(res.status).toBe("OUT_FOR_DELIVERY");
+  });
+
+  it("refuses to dispatch a pickup order", async () => {
+    mockDb.instantOrder.findUnique.mockResolvedValueOnce({ ...ready, fulfillmentType: "PICKUP" });
+    await expect(
+      changeOrderStatus({
+        orderId: "o1",
+        to: "OUT_FOR_DELIVERY" as never,
+        role: "DELIVERY_AGENT" as never,
+        userId: "rider",
+      })
+    ).rejects.toThrow("Only delivery orders");
+  });
+
+  it("records an issue without changing the order status", async () => {
+    mockDb.instantOrder.findUnique.mockResolvedValue({ ...ready, status: "OUT_FOR_DELIVERY" });
+    await reportDeliveryIssue({ orderId: "o1", userId: "rider", reason: "Customer unreachable" });
+    expect(mockDb.orderStatusHistory.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ status: "OUT_FOR_DELIVERY", note: "ISSUE: Customer unreachable" }),
+    });
+    expect(mockDb.instantOrder.updateMany).not.toHaveBeenCalled();
+  });
+});

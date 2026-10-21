@@ -11,18 +11,15 @@ vi.mock("../../auth", () => ({
   auth: () => mockAuth(),
 }));
 
-// Mock db
-const mockUpdateMany = vi.fn();
-vi.mock("../../lib/db", () => ({
-  db: {
-    $transaction: vi.fn(async (callback) => {
-      return await callback({
-        instantOrder: {
-          updateMany: mockUpdateMany,
-        },
-      });
-    }),
-  },
+// Mock shared order service (DB logic is covered in tests/orders/order-service.test.ts)
+const mockMarkPaid = vi.fn();
+vi.mock("../../lib/order-service", () => ({
+  markOrderPaid: (...args: unknown[]) => mockMarkPaid(...args),
+}));
+
+const mockActivate = vi.fn();
+vi.mock("../../lib/subscription-service", () => ({
+  activateFromPayment: (...args: unknown[]) => mockActivate(...args),
 }));
 
 describe("Paystack Webhook & Kitchen SSE Stream", () => {
@@ -66,7 +63,7 @@ describe("Paystack Webhook & Kitchen SSE Stream", () => {
       });
       const validSig = createHmac("sha512", "test_secret_key").update(payload).digest("hex");
 
-      mockUpdateMany.mockResolvedValueOnce({ count: 1 });
+      mockMarkPaid.mockResolvedValueOnce({ processed: 1 });
 
       const req = new NextRequest("http://localhost/api/webhooks/payment", {
         method: "POST",
@@ -80,19 +77,8 @@ describe("Paystack Webhook & Kitchen SSE Stream", () => {
       expect(res.status).toBe(200);
       expect(json.status).toBe("success");
       expect(json.processed).toBe(1);
-      expect(mockUpdateMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: {
-            orderNumber: "DF-999",
-            paymentStatus: "PENDING",
-            status: "AWAITING_PAYMENT",
-          },
-          data: {
-            paymentStatus: "PAID",
-            status: "CONFIRMED",
-            paymentReference: "pay_ref_001",
-          },
-        })
+      expect(mockMarkPaid).toHaveBeenCalledWith(
+        expect.objectContaining({ orderNumber: "DF-999", reference: "pay_ref_001" })
       );
     });
 
@@ -107,7 +93,7 @@ describe("Paystack Webhook & Kitchen SSE Stream", () => {
       const validSig = createHmac("sha512", "test_secret_key").update(payload).digest("hex");
 
       // updateMany matched 0 rows because it was already PAID/CONFIRMED
-      mockUpdateMany.mockResolvedValueOnce({ count: 0 });
+      mockMarkPaid.mockResolvedValueOnce({ processed: 0 });
 
       const req = new NextRequest("http://localhost/api/webhooks/payment", {
         method: "POST",

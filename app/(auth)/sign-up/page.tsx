@@ -1,15 +1,15 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { Suspense, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { signUpAction, loginAction } from "@/actions/auth";
-import { Role } from "@prisma/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-export default function SignUpPage() {
+function SignUpForm() {
   const router = useRouter();
+  const callbackUrl = useSearchParams().get("callbackUrl") ?? undefined;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -28,7 +28,6 @@ export default function SignUpPage() {
         email,
         password,
         phone: phone || undefined,
-        role: Role.CUSTOMER,
       });
 
       if (!res.success) {
@@ -37,11 +36,11 @@ export default function SignUpPage() {
       }
 
       // 2. Automatically sign them in
-      const loginRes = await loginAction({ email, password });
+      const loginRes = await loginAction({ email, password, callbackUrl });
       if (!loginRes.success) {
         router.push("/login");
       } else {
-        router.push("/");
+        router.push(loginRes.redirectTo ?? "/");
         router.refresh();
       }
     });
@@ -75,7 +74,7 @@ export default function SignUpPage() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="John Doe"
-            className="h-10 px-3.5 py-2.5 rounded-xl bg-neutral-950/80 border-neutral-800 text-white placeholder:text-neutral-600 text-sm focus-visible:ring-amber-400"
+            className="h-10 px-3.5 py-2.5 rounded-xl bg-neutral-950/80 border border-[var(--glass-border)] text-white placeholder:text-neutral-600 text-sm focus-visible:ring-[#D1B3FF] focus-visible:border-[#D1B3FF]"
           />
         </div>
 
@@ -93,7 +92,7 @@ export default function SignUpPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="h-10 px-3.5 py-2.5 rounded-xl bg-neutral-950/80 border-neutral-800 text-white placeholder:text-neutral-600 text-sm focus-visible:ring-amber-400"
+            className="h-10 px-3.5 py-2.5 rounded-xl bg-neutral-950/80 border border-[var(--glass-border)] text-white placeholder:text-neutral-600 text-sm focus-visible:ring-[#D1B3FF] focus-visible:border-[#D1B3FF]"
           />
         </div>
 
@@ -110,7 +109,7 @@ export default function SignUpPage() {
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="+234 800 000 0000"
-            className="h-10 px-3.5 py-2.5 rounded-xl bg-neutral-950/80 border-neutral-800 text-white placeholder:text-neutral-600 text-sm focus-visible:ring-amber-400"
+            className="h-10 px-3.5 py-2.5 rounded-xl bg-neutral-950/80 border border-[var(--glass-border)] text-white placeholder:text-neutral-600 text-sm focus-visible:ring-[#D1B3FF] focus-visible:border-[#D1B3FF]"
           />
         </div>
 
@@ -129,30 +128,38 @@ export default function SignUpPage() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="At least 6 characters"
-            className="h-10 px-3.5 py-2.5 rounded-xl bg-neutral-950/80 border-neutral-800 text-white placeholder:text-neutral-600 text-sm focus-visible:ring-amber-400"
+            className="h-10 px-3.5 py-2.5 rounded-xl bg-neutral-950/80 border border-[var(--glass-border)] text-white placeholder:text-neutral-600 text-sm focus-visible:ring-[#D1B3FF] focus-visible:border-[#D1B3FF]"
           />
         </div>
 
         <Button
           type="submit"
           disabled={isPending}
-          className="w-full h-11 py-3 rounded-xl bg-amber-400 hover:bg-amber-300 text-neutral-950 font-bold text-sm transition-colors cursor-pointer shadow-lg shadow-amber-400/10 mt-2"
+          className="w-full h-11 py-3 rounded-xl bg-[#D1B3FF] hover:bg-[#B388FF] text-[#121212] font-bold text-sm transition-colors cursor-pointer shadow-lg shadow-[#D1B3FF]/15 mt-2"
         >
           {isPending ? "Creating Account..." : "Sign Up"}
         </Button>
       </form>
 
-      <div className="mt-6 pt-6 border-t border-neutral-800/80 text-center">
-        <p className="text-xs text-neutral-400">
+      <div className="mt-6 pt-6 border-t border-[var(--glass-border)] text-center">
+        <p className="text-xs text-[var(--brand-on-surface-muted)]">
           Already have an account?{" "}
           <Link
             href="/login"
-            className="text-amber-400 font-semibold hover:underline"
+            className="text-[#D1B3FF] font-semibold hover:underline"
           >
             Sign in
           </Link>
         </p>
       </div>
     </div>
+  );
+}
+
+export default function SignUpPage() {
+  return (
+    <Suspense>
+      <SignUpForm />
+    </Suspense>
   );
 }

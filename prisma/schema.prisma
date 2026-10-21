@@ -56,6 +56,21 @@ model User {
   updatedAt     DateTime             @updatedAt
   orders        InstantOrder[]
   statusHistory OrderStatusHistory[]
+  resetTokens   PasswordResetToken[]
+  subscriptions Subscription[]
+}
+
+/// One-time password reset links. Only the SHA-256 hash of the token is stored.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -98,6 +113,8 @@ model MenuItem {
   modifierGroups     ModifierGroup[]
   branchAvailability BranchMenuItem[]
   orderItems         InstantOrderItem[]
+  mealPrep           MealPrepMenuItem?
+  subscriptionItems  SubscriptionItem[]
 }
 
 /// Join table: maps shared MenuItems to specific Branches with local overrides
@@ -155,6 +172,8 @@ model InstantOrder {
   totalAmount      Decimal              @db.Decimal(10, 2)
   /// @unique prevents duplicate webhook processing
   paymentReference String?              @unique
+  /// Set when this order was generated from a meal-prep subscription cycle
+  subscriptionCycleId String?           @unique
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
   user             User?                @relation(fields: [userId], references: [id])
@@ -188,4 +207,144 @@ model OrderStatusHistory {
   timestamp       DateTime          @default(now())
   order           InstantOrder      @relation(fields: [orderId], references: [id])
   changedByUser   User?             @relation(fields: [changedByUserId], references: [id])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Feature flags (SYSTEM_ADMIN only)
+// ─────────────────────────────────────────────────────────────
+
+/// Gates whole features. A missing row means disabled.
+model FeatureFlag {
+  key         String   @id
+  enabled     Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+  updatedById String?
+}
+
+// ─────────────────────────────────────────────────────────────
+// v2 — Meal-Prep Subscriptions (admin-configured, flag-gated)
+// ─────────────────────────────────────────────────────────────
+
+enum PlanCadence {
+  WEEKLY
+  BIWEEKLY
+  MONTHLY
+}
+
+enum SubscriptionStatus {
+  /// Created at checkout, becomes ACTIVE once the first payment is verified
+  PENDING
+  ACTIVE
+  PAUSED
+  CANCELLED
+}
+
+enum CycleStatus {
+  SCHEDULED
+  SKIPPED
+  CHARGED
+  FAILED
+}
+
+/// "N meals per week" option. Only published tiers are shown to the public.
+model MealPlanTier {
+  id            String         @id @default(cuid())
+  mealsPerWeek  Int            @unique
+  pricePerMeal  Decimal        @db.Decimal(10, 2)
+  isPopular     Boolean        @default(false)
+  isPublished   Boolean        @default(false)
+  sortOrder     Int            @default(0)
+  subscriptions Subscription[]
+}
+
+/// Delivery frequency option with its discount. One row per cadence.
+model MealPlanFrequency {
+  id              String         @id @default(cuid())
+  cadence         PlanCadence    @unique
+  label           String
+  description     String?
+  discountPercent Decimal        @default(0) @db.Decimal(5, 2)
+  /// How many weeks of meals one delivery covers (Weekly 1, Bi-Weekly 2, Monthly 4…)
+  weeksCovered    Int            @default(1)
+  isPublished     Boolean        @default(false)
+  sortOrder       Int            @default(0)
+  subscriptions   Subscription[]
+}
+
+/// Single-row global settings (id is always "default")
+model MealPlanSettings {
+  id                String   @id @default("default")
+  deliveryFee       Decimal  @default(0) @db.Decimal(10, 2)
+  /// 0 = Sunday … 6 = Saturday
+  deliveryWeekday   Int      @default(0)
+  /// Customers can't skip/pause a cycle inside this window before delivery
+  changeCutoffHours Int      @default(48)
+  updatedAt         DateTime @updatedAt
+}
+
+/// Dishes the admin has opened up for meal-prep (preview + selection)
+model MealPrepMenuItem {
+  id         String   @id @default(cuid())
+  menuItemId String   @unique
+  sortOrder  Int      @default(0)
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
+}
+
+model Subscription {
+  id                      String              @id @default(cuid())
+  userId                  String
+  tierId                  String
+  frequencyId             String
+  status                  SubscriptionStatus  @default(ACTIVE)
+  nextDeliveryDate        DateTime
+  branchId                String
+  deliveryAddress         String
+  contactPhone            String
+  /// Reusable Paystack card authorization from the first payment
+  paystackAuthCode        String?
+  authEmail               String?
+  /// Prices are snapshotted so later admin edits never change an existing plan silently
+  mealPriceSnapshot       Decimal             @db.Decimal(10, 2)
+  discountPercentSnapshot Decimal             @db.Decimal(5, 2)
+  mealsPerDelivery        Int
+  /// Snapshot of how many weeks one delivery covers (sets the delivery rhythm)
+  weeksCoveredSnapshot    Int                 @default(1)
+  deliveryFeeSnapshot     Decimal             @db.Decimal(10, 2)
+  createdAt               DateTime            @default(now())
+  updatedAt               DateTime            @updatedAt
+  user                    User                @relation(fields: [userId], references: [id])
+  tier                    MealPlanTier        @relation(fields: [tierId], references: [id])
+  frequency               MealPlanFrequency   @relation(fields: [frequencyId], references: [id])
+  items                   SubscriptionItem[]
+  cycles                  SubscriptionCycle[]
+
+  @@index([status, nextDeliveryDate])
+}
+
+model SubscriptionItem {
+  id             String       @id @default(cuid())
+  subscriptionId String
+  menuItemId     String
+  quantity       Int
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  menuItem       MenuItem     @relation(fields: [menuItemId], references: [id])
+}
+
+/// One row per scheduled delivery; links to the InstantOrder created for it
+model SubscriptionCycle {
+  id             String       @id @default(cuid())
+  subscriptionId String
+  deliveryDate   DateTime
+  status         CycleStatus  @default(SCHEDULED)
+  amount         Decimal      @db.Decimal(10, 2)
+  orderId        String?      @unique
+  /// Paystack reference of the successful charge for this cycle
+  paymentReference String?    @unique
+  failureReason  String?
+  /// Charge attempts so far (failed charges are retried a limited number of times)
+  attempts       Int          @default(0)
+  createdAt      DateTime     @default(now())
+  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriptionId, deliveryDate])
 }

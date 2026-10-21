@@ -1,27 +1,93 @@
 import React from "react";
+import Link from "next/link";
 import { BranchStatusController } from "../../components/admin/BranchStatusController";
-import { KitchenLiveFeed } from "../../components/admin/KitchenLiveFeed";
+import { db } from "../../lib/db";
+import { getOverviewStats, listOrdersWithIssues } from "../../lib/order-service";
 
 export const dynamic = "force-dynamic";
 
+function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
+  return (
+    <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-5">
+      <p className="text-xs font-bold uppercase tracking-wider text-neutral-500">{label}</p>
+      <p className="mt-2 text-3xl font-black text-white">{value}</p>
+      {hint && <p className="mt-1 text-xs text-neutral-500">{hint}</p>}
+    </div>
+  );
+}
+
 export default async function AdminDashboardPage() {
+  const [stats, branches, issues] = await Promise.all([
+    getOverviewStats(),
+    db.branch.findMany({ orderBy: { name: "asc" } }),
+    listOrdersWithIssues(),
+  ]);
+
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-3xl font-black text-white">Operational Command Center</h1>
+        <h1 className="text-3xl font-black text-white">Operations Overview</h1>
         <p className="mt-1 text-sm text-neutral-400">
-          Manage location ordering status, track live incoming orders, and coordinate kitchen fulfillment.
+          Today at a glance, branch availability, and anything that needs your attention.
         </p>
       </div>
 
-      {/* Admin control bar: Open / Close Branch */}
-      <BranchStatusController
-        initialIsActive={true}
-        branchName="De-Foodies City Hub — Downtown"
-      />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Stat label="Orders today" value={stats.ordersToday} hint="Paid orders" />
+        <Stat
+          label="Sales today"
+          value={`₦${Number(stats.revenueToday).toLocaleString()}`}
+          hint="Before delivery fee & tax"
+        />
+        <Stat label="In progress" value={stats.activeOrders} hint="Confirmed → out for delivery" />
+        <Stat
+          label="Ready for pickup / dispatch"
+          value={stats.byStatus.READY ?? 0}
+          hint={`${stats.byStatus.PREPARING ?? 0} preparing · ${stats.byStatus.OUT_FOR_DELIVERY ?? 0} on the road`}
+        />
+      </div>
 
-      {/* Real-Time Kitchen SSE stream feed */}
-      <KitchenLiveFeed />
+      <div className="flex flex-wrap gap-3">
+        <Link href="/kitchen" className="px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-sm font-bold">
+          Open Kitchen Queue →
+        </Link>
+        <Link href="/delivery" className="px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-sm font-bold">
+          Open Deliveries →
+        </Link>
+      </div>
+
+      {issues.length > 0 && (
+        <div className="rounded-2xl border border-red-500/30 bg-red-500/5 p-6">
+          <h3 className="text-lg font-extrabold text-red-400 mb-3">
+            Delivery issues needing attention ({issues.length})
+          </h3>
+          <ul className="space-y-3 text-sm">
+            {issues.map((i) => (
+              <li key={`${i.orderNumber}-${i.at}`} className="text-neutral-300">
+                <span className="font-bold text-white">#{i.orderNumber}</span> — {i.note}
+                <div className="text-xs text-neutral-500">
+                  {i.address} {i.phone ? `· ${i.phone}` : ""} · {new Date(i.at).toLocaleTimeString()}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <section className="space-y-4">
+        <h2 className="text-xl font-extrabold text-white">Branches</h2>
+        {branches.length === 0 && (
+          <p className="text-sm text-neutral-500">No branches yet — run the seed script.</p>
+        )}
+        {branches.map((b) => (
+          <BranchStatusController
+            key={b.id}
+            branchId={b.id}
+            initialIsActive={b.isActive}
+            branchName={b.name}
+          />
+        ))}
+      </section>
     </div>
   );
 }

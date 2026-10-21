@@ -1,0 +1,452 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import mapboxgl from "mapbox-gl";
+import "mapbox-gl/dist/mapbox-gl.css";
+import { TrackingFulfillmentType, TrackingStatusStep } from "@/lib/types";
+
+export interface StatusTrackerProps {
+  fulfillmentType: TrackingFulfillmentType;
+  currentStatus: TrackingStatusStep;
+  estimatedMinutesRemaining: number;
+  isDelayed: boolean;
+  delayMessage?: string;
+  cancellationReason?: string;
+  justUpdated?: boolean;
+}
+
+interface StepDefinition {
+  key: TrackingStatusStep;
+  label: string;
+  icon: string;
+  title: string;
+  description: string;
+}
+
+export const StatusTracker: React.FC<StatusTrackerProps> = ({
+  fulfillmentType,
+  currentStatus,
+  estimatedMinutesRemaining,
+  isDelayed,
+  delayMessage,
+  cancellationReason,
+  justUpdated = false,
+}) => {
+  const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<mapboxgl.Map | null>(null);
+  const [mapLoaded, setMapLoaded] = useState(false);
+
+  // Define linear steps per fulfillment type
+  const getSteps = (): StepDefinition[] => {
+    if (fulfillmentType === "pickup") {
+      return [
+        {
+          key: "confirmed",
+          label: "Confirmed",
+          icon: "✓",
+          title: "Order Confirmed",
+          description: "We have received your order and sent it to the kitchen.",
+        },
+        {
+          key: "preparing",
+          label: "Preparing",
+          icon: "🍴",
+          title: "Preparing your order",
+          description: "The kitchen is assembling your items with care.",
+        },
+        {
+          key: "ready",
+          label: "Ready for Pickup",
+          icon: "🛍️",
+          title: "Ready for Pickup",
+          description: "Your order is hot, packed, and ready at the branch counter.",
+        },
+        {
+          key: "delivered",
+          label: "Picked Up",
+          icon: "✨",
+          title: "Order Picked Up",
+          description: "Thank you for dining with De-Foodies City Hub!",
+        },
+      ];
+    }
+
+    if (fulfillmentType === "dine-in") {
+      return [
+        {
+          key: "confirmed",
+          label: "Confirmed",
+          icon: "✓",
+          title: "Order Confirmed",
+          description: "We have received your table order.",
+        },
+        {
+          key: "preparing",
+          label: "Preparing",
+          icon: "🍴",
+          title: "Preparing your order",
+          description: "The kitchen is preparing your dishes right now.",
+        },
+        {
+          key: "ready",
+          label: "Ready",
+          icon: "🍽️",
+          title: "Served / Ready",
+          description: "Your order is being served to your table.",
+        },
+      ];
+    }
+
+    // Default: delivery (matching exact 5 steps from reference UI)
+    return [
+      {
+        key: "confirmed",
+        label: "Confirmed",
+        icon: "✓",
+        title: "Order Confirmed",
+        description: "We have received your order and sent it to the kitchen.",
+      },
+      {
+        key: "preparing",
+        label: "Preparing",
+        icon: "🍴",
+        title: "Preparing your order",
+        description: "The kitchen is assembling your items with care.",
+      },
+      {
+        key: "ready",
+        label: "Ready",
+        icon: "🛍️",
+        title: "Order Ready",
+        description: "Your meal is packaged and waiting for dispatch.",
+      },
+      {
+        key: "out_for_delivery",
+        label: "Out for Delivery",
+        icon: "🛵",
+        title: "Out for Delivery",
+        description: "Our delivery rider is on the way to your location.",
+      },
+      {
+        key: "delivered",
+        label: "Delivered",
+        icon: "🏠",
+        title: "Order Delivered",
+        description: "Enjoy your meal! Thank you for ordering from De-Foodies.",
+      },
+    ];
+  };
+
+  const steps = getSteps();
+  const currentIndex = steps.findIndex((s) => s.key === currentStatus);
+  const currentStepDef =
+    currentIndex !== -1
+      ? steps[currentIndex]
+      : steps[steps.length - 1] || steps[0];
+
+  const isCancelled = currentStatus === "cancelled";
+
+  // Initialize Mapbox map
+  useEffect(() => {
+    const token =
+      process.env.NEXT_PUBLIC_MAPBOX_TOKEN ||
+      process.env.NEXT_PUBLIC_MAPTILER_KEY;
+
+    if (!mapContainerRef.current || mapRef.current || !token) {
+      return;
+    }
+
+    try {
+      mapboxgl.accessToken = token;
+      const map = new mapboxgl.Map({
+        container: mapContainerRef.current,
+        style: "mapbox://styles/mapbox/dark-v11",
+        center: [3.428, 6.432], // Centered between VI and Lekki
+        zoom: 13.2,
+        pitch: 35,
+        interactive: true,
+      });
+
+      map.on("load", () => {
+        setMapLoaded(true);
+
+        // Add Restaurant Branch Marker
+        const branchEl = document.createElement("div");
+        branchEl.className =
+          "w-9 h-9 rounded-full bg-[#D1B3FF] text-[#121212] flex items-center justify-center font-bold text-base shadow-lg border-2 border-[#141417]";
+        branchEl.innerHTML = "🍲";
+        new mapboxgl.Marker(branchEl).setLngLat([3.438, 6.442]).addTo(map);
+
+        // Add Destination Marker
+        const destEl = document.createElement("div");
+        destEl.className =
+          "w-9 h-9 rounded-full bg-[#CCC460] text-[#121212] flex items-center justify-center font-bold text-base shadow-lg border-2 border-[#141417]";
+        destEl.innerHTML = "📍";
+        new mapboxgl.Marker(destEl).setLngLat([3.421, 6.428]).addTo(map);
+
+        // Add Route Line
+        if (!map.getSource("route")) {
+          map.addSource("route", {
+            type: "geojson",
+            data: {
+              type: "Feature",
+              properties: {},
+              geometry: {
+                type: "LineString",
+                coordinates: [
+                  [3.438, 6.442],
+                  [3.434, 6.438],
+                  [3.429, 6.435],
+                  [3.424, 6.431],
+                  [3.421, 6.428],
+                ],
+              },
+            },
+          });
+
+          map.addLayer({
+            id: "route",
+            type: "line",
+            source: "route",
+            layout: {
+              "line-join": "round",
+              "line-cap": "round",
+            },
+            paint: {
+              "line-color": "#D1B3FF",
+              "line-width": 4,
+              "line-opacity": 0.85,
+              "line-dasharray": [1.5, 1.5],
+            },
+          });
+        }
+      });
+
+      mapRef.current = map;
+    } catch {
+      // Fallback if token is invalid or network fails
+      setMapLoaded(false);
+    }
+
+    return () => {
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
+    };
+  }, []);
+
+  return (
+    <div
+      className="rounded-2xl border border-[var(--glass-border)] overflow-hidden shadow-2xl flex flex-col"
+      style={{ background: "#141417" }}
+    >
+      {/* ── Top Half: Map View with ETA Badge and Bottom Gradient Fade ── */}
+      <div className="relative h-[260px] sm:h-[300px] w-full bg-[#1a1a20] overflow-hidden">
+        {/* Mapbox container */}
+        <div ref={mapContainerRef} className="w-full h-full absolute inset-0 z-0" />
+
+        {/* Fallback stylized dark map simulation if map isn't loaded */}
+        {!mapLoaded && (
+          <div className="absolute inset-0 z-0 flex flex-col items-center justify-center bg-[#18181D] overflow-hidden">
+            {/* Stylized dark vector map grid pattern */}
+            <div
+              className="absolute inset-0 opacity-45"
+              style={{
+                backgroundImage: `radial-gradient(circle at 40% 50%, rgba(209,179,255,0.22) 0%, transparent 65%),
+                  linear-gradient(to right, rgba(255,255,255,0.04) 1px, transparent 1px),
+                  linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px)`,
+                backgroundSize: "100% 100%, 40px 40px, 40px 40px",
+              }}
+            />
+
+            {/* Simulated map route line & markers */}
+            <svg
+              className="absolute inset-0 w-full h-full text-[var(--glass-border)] opacity-35"
+              viewBox="0 0 800 240"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M 120 180 Q 320 60, 480 140 T 720 80"
+                stroke="#D1B3FF"
+                strokeWidth="4"
+                strokeDasharray="6 6"
+              />
+              <circle cx="120" cy="180" r="10" fill="#D1B3FF" />
+              <circle cx="480" cy="140" r="8" fill="#CCC460" />
+              <circle cx="720" cy="80" r="10" fill="#D1B3FF" />
+            </svg>
+          </div>
+        )}
+
+        {/* Top-left badge: ETA per reference UI */}
+        {!isCancelled && (
+          <div className="absolute top-4 left-4 z-20">
+            <div
+              className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-bold shadow-lg"
+              style={{
+                background: "rgba(0, 0, 0, 0.75)",
+                border: "1px solid rgba(255, 255, 255, 0.12)",
+                color: "#FFFFFF",
+                backdropFilter: "blur(8px)",
+              }}
+            >
+              <svg
+                className="w-4 h-4 text-[#D1B3FF] shrink-0"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth={2.2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
+                />
+              </svg>
+              <span>
+                ETA: {Math.max(5, estimatedMinutesRemaining - 5)}-
+                {estimatedMinutesRemaining + 5} min
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Status update notification pill */}
+        {justUpdated && !isCancelled && (
+          <div className="absolute top-4 right-4 z-20 animate-bounce">
+            <span
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold shadow-lg"
+              style={{
+                background: "#D1B3FF",
+                color: "#121212",
+              }}
+            >
+              ⚡ Status Updated
+            </span>
+          </div>
+        )}
+
+        {/* Smooth dark bottom gradient overlay seamlessly blending into the card below */}
+        <div className="absolute bottom-0 inset-x-0 h-28 bg-gradient-to-t from-[#141417] via-[#141417]/80 to-transparent pointer-events-none z-10" />
+      </div>
+
+      {/* ── Bottom Half: Preparation Status & Horizontal 5-Step Timeline ── */}
+      <div className="p-6 sm:p-8 pt-2 sm:pt-4 bg-[#141417] relative z-20 text-left">
+        {isCancelled ? (
+          /* Cancelled State */
+          <div className="rounded-xl p-5 border border-red-500/30 bg-red-500/10 text-left">
+            <div className="flex items-start gap-3.5">
+              <span className="text-2xl mt-0.5">⚠️</span>
+              <div>
+                <h3 className="font-heading font-bold text-lg text-red-300">
+                  Order Cancelled
+                </h3>
+                <p className="text-sm mt-1 text-red-200/80 leading-relaxed">
+                  {cancellationReason ||
+                    "This order was cancelled. Any authorized charges have been automatically refunded to your original payment method."}
+                </p>
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* Active status heading, subtitle & ready badge */
+          <div>
+            <h2
+              className="font-heading font-bold text-2xl sm:text-3xl tracking-tight leading-tight"
+              style={{ color: "#FFFFFF" }}
+            >
+              {currentStepDef.title}
+            </h2>
+
+            <p
+              className="text-sm sm:text-base mt-1.5 mb-4"
+              style={{ color: "var(--brand-on-surface-muted)" }}
+            >
+              {currentStepDef.description}
+            </p>
+
+            {/* Time Estimate Badge per target UI */}
+            <div className="mb-8 sm:mb-10">
+              <span
+                className="inline-block px-3.5 py-1.5 rounded-md text-xs font-black uppercase tracking-wider shadow-sm"
+                style={{
+                  background: "rgba(204, 196, 96, 0.15)",
+                  color: "#CCC460",
+                  border: "1px solid rgba(204, 196, 96, 0.35)",
+                }}
+              >
+                {isDelayed && delayMessage
+                  ? delayMessage
+                  : `READY IN ~${estimatedMinutesRemaining} MINS`}
+              </span>
+            </div>
+
+            {/* ── Horizontal Stepper / Timeline matching exact UI ── */}
+            <div className="pt-4 sm:pt-6 relative">
+              {/* Connecting progress track behind steps on tablet/desktop */}
+              <div className="hidden sm:block absolute top-10 left-10 right-10 h-1 bg-[#232328] z-0 rounded-full" />
+
+              <div className="grid grid-cols-1 sm:grid-cols-5 gap-6 sm:gap-3 relative z-10">
+                {steps.map((step, idx) => {
+                  const isCompleted = idx < currentIndex;
+                  const isActive = idx === currentIndex;
+                  const isFuture = idx > currentIndex;
+
+                  return (
+                    <div
+                      key={step.key}
+                      className="flex sm:flex-col items-center sm:items-start gap-3.5 sm:gap-3 relative group"
+                    >
+                      {/* Connecting vertical line on mobile */}
+                      {idx < steps.length - 1 && (
+                        <div className="sm:hidden absolute top-10 left-5 bottom-[-24px] w-0.5 bg-[#232328] -z-10" />
+                      )}
+
+                      {/* Circle icon marker */}
+                      <div
+                        className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold transition-all duration-300 shrink-0 ${
+                          isActive || isCompleted
+                            ? "bg-[#D1B3FF] text-[#121212] ring-4 ring-[#D1B3FF]/20 shadow-md"
+                            : "bg-[#232328] border border-white/10 text-gray-400"
+                        }`}
+                      >
+                        {isCompleted ? "✓" : step.icon}
+                      </div>
+
+                      {/* Step label */}
+                      <div className="flex flex-col">
+                        <span
+                          className={`text-xs sm:text-sm tracking-tight transition-colors ${
+                            isActive
+                              ? "font-bold text-white"
+                              : isCompleted
+                              ? "font-semibold text-white/90"
+                              : "font-medium text-gray-400"
+                          }`}
+                        >
+                          {step.label}
+                        </span>
+
+                        {/* Active indicator subtext on mobile */}
+                        {isActive && (
+                          <span
+                            className="text-[11px] sm:hidden font-semibold mt-0.5"
+                            style={{ color: "#D1B3FF" }}
+                          >
+                            Current Status
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

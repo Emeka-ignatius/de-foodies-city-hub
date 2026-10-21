@@ -34,19 +34,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         password: { label: "Password", type: "password" },
       },
       async authorize(credentials) {
-        if (!credentials?.email) return null;
+        if (!credentials?.email || !credentials?.password) return null;
         const user = await db.user.findUnique({
           where: { email: credentials.email as string },
         });
         if (!user) return null;
 
-        if (user.password && credentials?.password) {
-          const isValid = await bcrypt.compare(
-            credentials.password as string,
-            user.password
-          );
-          if (!isValid) return null;
-        }
+        // Accounts without a password hash (e.g. OAuth-only) cannot use credentials login.
+        if (!user.password) return null;
+        const isValid = await bcrypt.compare(credentials.password as string, user.password);
+        if (!isValid) return null;
 
         return {
           id: user.id,

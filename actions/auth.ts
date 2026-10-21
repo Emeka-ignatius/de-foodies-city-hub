@@ -6,6 +6,7 @@ import { db } from "../lib/db";
 import { signIn, signOut } from "../auth";
 import { AuthError } from "next-auth";
 import { Role } from "@prisma/client";
+import { resolvePostLoginPath } from "../lib/roles";
 
 // ─────────────────────────────────────────────────────────────
 // Validation Schemas
@@ -18,10 +19,10 @@ const SignUpSchema = z.object({
     .min(6, "Password must be at least 6 characters long."),
   name: z.string().min(2, "Name must be at least 2 characters long."),
   phone: z.string().optional(),
-  role: z.nativeEnum(Role).optional().default(Role.CUSTOMER),
 });
 
 const LoginSchema = z.object({
+  callbackUrl: z.string().optional(),
   email: z.string().email("Please provide a valid email address."),
   password: z.string().min(1, "Password is required."),
 });
@@ -29,6 +30,8 @@ const LoginSchema = z.object({
 export type AuthActionResult = {
   success: boolean;
   error?: string;
+  /** Where the client should navigate after a successful login (role-aware). */
+  redirectTo?: string;
   user?: {
     id: string;
     email: string;
@@ -52,7 +55,7 @@ export async function signUpAction(
       };
     }
 
-    const { email, password, name, phone, role } = validated.data;
+    const { email, password, name, phone } = validated.data;
 
     // Check existing user
     const existingUser = await db.user.findUnique({
@@ -76,7 +79,8 @@ export async function signUpAction(
         name: name.trim(),
         phone: phone?.trim() || null,
         password: hashedPassword,
-        role: role || Role.CUSTOMER,
+        // Public sign-up is always CUSTOMER; staff roles are granted by admins/seed only.
+        role: Role.CUSTOMER,
       },
     });
 
@@ -114,7 +118,7 @@ export async function loginAction(
       };
     }
 
-    const { email, password } = validated.data;
+    const { email, password, callbackUrl } = validated.data;
 
     await signIn("credentials", {
       email: email.toLowerCase().trim(),
@@ -122,7 +126,11 @@ export async function loginAction(
       redirect: false,
     });
 
-    return { success: true };
+    const account = await db.user.findUnique({
+      where: { email: email.toLowerCase().trim() },
+      select: { role: true },
+    });
+    return { success: true, redirectTo: resolvePostLoginPath(account?.role, callbackUrl) };
   } catch (error: unknown) {
     if (error instanceof AuthError) {
       switch (error.type) {

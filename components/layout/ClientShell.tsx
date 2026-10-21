@@ -1,0 +1,56 @@
+"use client";
+
+/**
+ * ClientShell — wraps all client-side providers and overlays
+ * that need to live in the root layout but can't run server-side.
+ *
+ * This component:
+ *  1. Provides CartProvider to the whole tree
+ *  2. Renders CartDrawer (always in the DOM, visibility toggled via CSS)
+ *  3. Passes live cartCount + toggleCart to Navbar
+ */
+
+import React from "react";
+import { usePathname } from "next/navigation";
+import { PORTAL_PREFIXES } from "@/lib/roles";
+import { CartProvider, useCart } from "@/lib/cart-store";
+import { CartDrawer } from "@/components/cart/CartDrawer";
+import { FloatingCartBanner } from "@/components/cart/FloatingCartBanner";
+import { Navbar } from "@/components/layout/Navbar";
+import { IClientShellProps } from "@/lib/types";
+
+/** Inner component that can consume the cart context */
+const ShellInner: React.FC<IClientShellProps> = ({
+  children,
+  userEmail,
+  userRole,
+}) => {
+  const { itemCount, openCart } = useCart();
+  const pathname = usePathname();
+  const inPortal = PORTAL_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+
+  // Staff portals bring their own chrome: no customer navbar, cart or banner there.
+  if (inPortal) return <main className="app-shell-content">{children}</main>;
+
+  return (
+    <>
+      <Navbar
+        userEmail={userEmail}
+        userRole={userRole}
+        cartCount={itemCount}
+        onCartOpen={openCart}
+      />
+      <main className="app-shell-content">{children}</main>
+      <CartDrawer />
+      <FloatingCartBanner />
+    </>
+  );
+};
+
+export const ClientShell: React.FC<IClientShellProps> = (props) => {
+  return (
+    <CartProvider>
+      <ShellInner {...props} />
+    </CartProvider>
+  );
+};

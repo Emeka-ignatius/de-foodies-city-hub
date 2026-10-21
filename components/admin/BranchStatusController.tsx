@@ -1,13 +1,16 @@
 "use client";
 
 import React, { useState } from "react";
+import { setBranchActiveAction } from "@/actions/kitchen";
 
 export interface BranchStatusControllerProps {
+  branchId: string;
   initialIsActive: boolean;
   branchName: string;
 }
 
 export const BranchStatusController: React.FC<BranchStatusControllerProps> = ({
+  branchId,
   initialIsActive,
   branchName,
 }) => {
@@ -17,8 +20,8 @@ export const BranchStatusController: React.FC<BranchStatusControllerProps> = ({
   const toggleBranchStatus = async () => {
     setIsUpdating(true);
     try {
-      // In production: Server Action to update Branch.isActive
-      setIsActive((prev) => !prev);
+      const res = await setBranchActiveAction(branchId, !isActive);
+      setIsActive(res.isActive);
     } finally {
       setIsUpdating(false);
     }

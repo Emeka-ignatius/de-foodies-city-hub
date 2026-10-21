@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "../../../../auth";
 import { Role } from "@prisma/client";
+import { orderBus, type OrderEvent } from "../../../../lib/order-events";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
-  const allowedRoles: Role[] = [Role.KITCHEN_STAFF, Role.ADMIN, Role.SYSTEM_ADMIN];
+  const allowedRoles: Role[] = [Role.KITCHEN_STAFF, Role.DELIVERY_AGENT, Role.ADMIN, Role.SYSTEM_ADMIN];
 
   if (!session?.user || !allowedRoles.includes(session.user.role)) {
     return NextResponse.json(
@@ -29,7 +30,21 @@ export async function GET(req: NextRequest) {
         }
       }, 25000);
 
-      req.signal.addEventListener("abort", () => clearInterval(interval));
+      const onOrder = (event: OrderEvent) => {
+        try {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}
+
+`));
+        } catch {
+          orderBus.off("order", onOrder);
+        }
+      };
+      orderBus.on("order", onOrder);
+
+      req.signal.addEventListener("abort", () => {
+        clearInterval(interval);
+        orderBus.off("order", onOrder);
+      });
     },
   });
 

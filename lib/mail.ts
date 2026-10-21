@@ -1,0 +1,96 @@
+import { Resend } from "resend";
+
+const FROM = process.env.MAIL_FROM || "De-Foodies City Hub <onboarding@resend.dev>";
+
+export function appUrl() {
+  return (process.env.NEXT_PUBLIC_APP_URL || "http://localhost:1004").replace(/\/$/, "");
+}
+
+/**
+ * Sends the password reset email through Resend.
+ * Returns false (never throws) so callers can respond identically whether or not it worked.
+ */
+export async function sendPasswordResetEmail(to: string, resetUrl: string): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    console.warn("[mail] RESEND_API_KEY is not set — password reset email not sent.");
+    if (process.env.NODE_ENV !== "production") console.info(`[mail] DEV reset link for ${to}: ${resetUrl}`);
+    return false;
+  }
+
+  try {
+    const { error } = await new Resend(apiKey).emails.send({
+      from: FROM,
+      to,
+      subject: "Reset your De-Foodies password",
+      html: `
+        <div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#121212">
+          <h2 style="margin:0 0 12px">Reset your password</h2>
+          <p>We received a request to reset the password for your De-Foodies City Hub account.</p>
+          <p style="margin:24px 0">
+            <a href="${resetUrl}" style="background:#D1B3FF;color:#121212;padding:12px 24px;border-radius:12px;text-decoration:none;font-weight:700">Choose a new password</a>
+          </p>
+          <p style="color:#7A767B;font-size:13px">This link expires in 1 hour and can only be used once. If you didn't ask for this, you can safely ignore this email.</p>
+        </div>`,
+      text: `Reset your De-Foodies password: ${resetUrl}\n\nThis link expires in 1 hour. If you didn't request it, ignore this email.`,
+    });
+    if (error) {
+      console.error("[mail] Resend rejected the email:", error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("[mail] Failed to send reset email:", err);
+    return false;
+  }
+}
+
+async function sendEmail(to: string, subject: string, html: string, text: string): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey) {
+    console.warn(`[mail] RESEND_API_KEY is not set — "${subject}" not sent to ${to}.`);
+    return false;
+  }
+  try {
+    const { error } = await new Resend(apiKey).emails.send({ from: FROM, to, subject, html, text });
+    if (error) {
+      console.error("[mail] Resend rejected the email:", error);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error("[mail] Failed to send email:", err);
+    return false;
+  }
+}
+
+const wrap = (body: string) =>
+  `<div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#121212">${body}</div>`;
+
+const button = (href: string, label: string) =>
+  `<p style="margin:24px 0"><a href="${href}" style="background:#D1B3FF;color:#121212;padding:12px 24px;border-radius:12px;text-decoration:none;font-weight:700">${label}</a></p>`;
+
+export function sendSubscriptionConfirmedEmail(to: string, deliveryDate: Date) {
+  const day = deliveryDate.toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" });
+  const url = `${appUrl()}/subscriptions/manage`;
+  return sendEmail(
+    to,
+    "Your De-Foodies meal plan is confirmed",
+    wrap(`<h2 style="margin:0 0 12px">You're subscribed.</h2><p>Your first delivery is on <strong>${day}</strong>.</p><p>You can pause, skip or cancel anytime.</p>${button(url, "Manage my plan")}`),
+    `You're subscribed. Your first delivery is on ${day}. Manage your plan: ${url}`
+  );
+}
+
+export function sendSubscriptionChargeFailedEmail(to: string, deliveryDate: Date, final: boolean) {
+  const day = deliveryDate.toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" });
+  const url = `${appUrl()}/subscriptions/manage`;
+  const lead = final
+    ? `We couldn't take payment for your ${day} delivery, so it has been skipped.`
+    : `We couldn't take payment for your ${day} delivery. We'll try again shortly.`;
+  return sendEmail(
+    to,
+    final ? "Your meal-plan delivery was skipped" : "Payment problem with your meal plan",
+    wrap(`<h2 style="margin:0 0 12px">Payment didn't go through</h2><p>${lead}</p><p>Check that your card is valid, or pause your plan while you sort it out.</p>${button(url, "Manage my plan")}`),
+    `${lead} Manage your plan: ${url}`
+  );
+}

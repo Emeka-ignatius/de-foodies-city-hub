@@ -2,23 +2,29 @@
 
 import React, { useTransition } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
+import { homeForRole } from "@/lib/roles";
 import { logoutAction } from "@/actions/auth";
-import { Button } from "@/components/ui/button";
+
+import { getNavLinks, type NavLink } from "@/constants/nav";
 
 export interface NavbarProps {
   userEmail?: string | null;
   userRole?: string | null;
   cartCount?: number;
+  onCartOpen?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   userEmail: propEmail,
   userRole: propRole,
   cartCount = 0,
+  onCartOpen,
 }) => {
   const { data: session } = useSession();
   const [isLoggingOut, startTransition] = useTransition();
+  const pathname = usePathname();
 
   const userEmail = propEmail || session?.user?.email;
   const userRole = propRole || session?.user?.role;
@@ -32,87 +38,200 @@ export const Navbar: React.FC<NavbarProps> = ({
   const isStaff =
     userRole === "ADMIN" ||
     userRole === "SYSTEM_ADMIN" ||
-    userRole === "KITCHEN_STAFF";
+    userRole === "KITCHEN_STAFF" ||
+    userRole === "DELIVERY_AGENT";
+
+  const isTabActive = (tab: NavLink) => {
+    if (tab.matchExact) return pathname === tab.href;
+    return pathname.startsWith(tab.href);
+  };
+
+  const navLinks = getNavLinks(userRole, !!userEmail);
 
   return (
-    <header className="sticky top-0 z-50 border-b border-neutral-800/80 bg-neutral-950/80 backdrop-blur-xl">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-3 group">
-          <div className="h-10 w-10 rounded-xl bg-linear-to-br from-amber-400 to-orange-500 flex items-center justify-center font-black text-neutral-950 text-xl shadow-lg shadow-amber-500/20 group-hover:scale-105 transition-transform">
+    <header
+      className="
+        glass border-b border-[var(--glass-border)]
+        sticky top-0 z-50
+        w-full
+      "
+      style={{ borderBottom: "1px solid var(--glass-border)" }}>
+      <div className="max-w-7xl mx-auto px-5 lg:px-8 h-16 flex items-center justify-between gap-6">
+        {/* ── Logo ── */}
+        <Link
+          href="/"
+          className="flex items-center gap-2.5 shrink-0 group"
+          aria-label="De-Foodies City Hub — home">
+          {/* Logo mark */}
+          <div
+            className="
+              h-8 w-8 rounded-lg flex items-center justify-center
+              font-heading font-black text-sm
+              transition-transform duration-200 group-hover:scale-105
+            "
+            style={{
+              background: "var(--brand-primary)",
+              color: "var(--brand-on-primary)",
+            }}
+            aria-hidden="true">
             DF
           </div>
-          <div>
-            <span className="font-extrabold text-xl tracking-tight text-white block leading-none">
-              De-Foodies <span className="text-amber-400">City Hub</span>
-            </span>
-            <span className="text-[10px] uppercase tracking-widest text-neutral-400 font-bold">
-              Instant Culinary Discovery
-            </span>
-          </div>
+          {/* Wordmark */}
+          <span
+            className="font-heading font-bold text-base leading-none tracking-tight hidden sm:block"
+            style={{ color: "var(--brand-on-surface)" }}>
+            De-Foodies{" "}
+            <span style={{ color: "var(--brand-primary)" }}>City Hub</span>
+          </span>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-8 text-sm font-semibold text-neutral-300">
-          <Link href="/" className="hover:text-amber-400 transition-colors">
-            Menu Catalog
-          </Link>
-          <Link
-            href="#combos"
-            className="hover:text-amber-400 transition-colors">
-            Signature Combos
-          </Link>
-          <Link
-            href="#locations"
-            className="hover:text-amber-400 transition-colors">
-            Hub Locations
-          </Link>
+        {/* ── Primary Nav Tabs ── */}
+        <nav
+          className="hidden md:flex items-center gap-1"
+          aria-label="Primary navigation">
+          {navLinks.map((tab) => {
+            const active = isTabActive(tab);
+            return (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                className={`
+                  px-4 py-2 rounded-lg text-sm font-semibold transition-all duration-200
+                  ${
+                    active
+                      ? "text-[var(--brand-on-primary)] bg-[var(--brand-primary)]"
+                      : "text-[var(--brand-secondary-text)] hover:text-[var(--brand-on-surface)] hover:bg-[var(--brand-surface-high)]"
+                  }
+                `}>
+                {tab.label}
+              </Link>
+            );
+          })}
         </nav>
 
-        <div className="flex items-center gap-4">
-          {/* Cart trigger badge */}
-          <Button
+        {/* ── Right Controls ── */}
+        <div className="flex items-center gap-2 shrink-0">
+          {/* Search */}
+          <button
             type="button"
-            variant="outline"
-            className="relative flex items-center gap-2 h-10 px-4 rounded-xl bg-neutral-900 border-neutral-800 hover:border-neutral-700 hover:bg-neutral-800 text-sm font-bold text-white transition-all shadow-sm">
-            <span>Basket</span>
+            aria-label="Search menu"
+            className="
+              h-9 w-9 rounded-lg flex items-center justify-center
+              transition-colors duration-200
+              hover:bg-[var(--brand-surface-high)]
+              text-[var(--brand-secondary-text)] hover:text-[var(--brand-on-surface)]
+            ">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.35-4.35" />
+            </svg>
+          </button>
+
+          {/* Cart */}
+          <button
+            type="button"
+            id="cart-trigger"
+            aria-label={`Cart — ${cartCount} item${cartCount !== 1 ? "s" : ""}`}
+            onClick={onCartOpen}
+            className="
+              relative h-9 w-9 rounded-xl flex items-center justify-center
+              transition-colors duration-200
+              hover:bg-[var(--brand-surface-high)]
+              text-[var(--brand-secondary-text)] hover:text-[var(--brand-on-surface)]
+            ">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true">
+              <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <path d="M16 10a4 4 0 0 1-8 0" />
+            </svg>
             {cartCount > 0 && (
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 text-neutral-950 text-xs font-black">
-                {cartCount}
+              <span
+                className="
+                  absolute -top-1 -right-1
+                  h-4 w-4 rounded-full
+                  flex items-center justify-center
+                  text-[10px] font-black tabular-nums
+                "
+                style={{
+                  background: "var(--brand-primary)",
+                  color: "var(--brand-on-primary)",
+                }}
+                aria-hidden="true">
+                {cartCount > 9 ? "9+" : cartCount}
               </span>
             )}
-          </Button>
+          </button>
 
-          {/* User Auth / Admin Portal controls */}
+          {/* Staff portal shortcut */}
+          {isStaff && (
+            <Link
+              href={homeForRole(userRole)}
+              className="
+                hidden sm:flex items-center
+                h-9 px-3 rounded-xl text-xs font-bold
+                transition-colors duration-200
+                border border-[var(--brand-outline-variant)]
+                text-[var(--brand-secondary-text)] hover:text-[var(--brand-primary)]
+                hover:border-[var(--brand-primary)]
+              ">
+              Staff Portal
+            </Link>
+          )}
+
+          {/* Auth */}
           {userEmail ? (
-            <div className="flex items-center gap-3">
-              {isStaff && (
-                <Link
-                  href="/admin"
-                  className="px-3.5 py-1.5 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-400 text-xs font-extrabold hover:bg-amber-400/20 transition-all">
-                  Staff Portal
-                </Link>
-              )}
-              <div className="hidden sm:block text-right">
-                <p className="text-xs font-bold text-white leading-none">
-                  {userEmail}
-                </p>
-                <p className="text-[10px] text-neutral-400 uppercase tracking-wider">
-                  {userRole || "Customer"}
-                </p>
-              </div>
-              <Button
+            <div className="flex items-center gap-2">
+              <span
+                className="hidden lg:block text-xs font-medium truncate max-w-[120px]"
+                style={{ color: "var(--brand-secondary-text)" }}
+                title={userEmail}>
+                {userEmail}
+              </span>
+              <button
                 type="button"
-                variant="ghost"
                 disabled={isLoggingOut}
                 onClick={handleLogout}
-                className="h-8 px-2.5 rounded-lg text-xs font-semibold text-neutral-400 hover:text-red-400 hover:bg-red-500/10 transition-colors cursor-pointer">
+                className="
+                  h-9 px-3 rounded-lg text-xs font-semibold
+                  transition-colors duration-200
+                  text-[var(--brand-secondary-text)]
+                  hover:text-[var(--brand-error)] hover:bg-red-500/10
+                  disabled:opacity-50 disabled:cursor-not-allowed
+                ">
                 {isLoggingOut ? "..." : "Sign Out"}
-              </Button>
+              </button>
             </div>
           ) : (
             <Link
               href="/login"
-              className="px-4 py-2 rounded-xl bg-linear-to-r from-amber-400 to-orange-500 text-neutral-950 text-sm font-extrabold hover:opacity-90 transition-opacity shadow-md shadow-amber-500/10">
-              Sign In
+              className="
+              py-2 px-4 rounded-xl text-sm font-bold
+                transition-all duration-200
+                hover:opacity-90 active:scale-95
+              "
+              style={{
+                background: "var(--brand-primary)",
+                color: "var(--brand-on-primary)",
+              }}>
+              Order Now
             </Link>
           )}
         </div>
