@@ -7,6 +7,7 @@ import {
   pauseSubscriptionAction,
   resumeSubscriptionAction,
   skipNextDeliveryAction,
+  updateSubscriptionDishesAction,
 } from "@/actions/subscriptions";
 
 interface View {
@@ -18,7 +19,9 @@ interface View {
   nextDeliveryDate: string;
   deliveryAddress: string;
   cutoffHours: number;
-  items: { title: string; quantity: number }[];
+  items: { menuItemId: string; title: string; quantity: number; available: boolean }[];
+  menu: { id: string; title: string; category: string }[];
+  dishesLocked: boolean;
   upcoming: { date: string; status: "SCHEDULED" | "SKIPPED" | "CHARGED" | "FAILED" }[];
 }
 
@@ -39,6 +42,32 @@ export const ManageSubscription: React.FC<{ view: View }> = ({ view }) => {
   const [error, setError] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelled, setCancelled] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [qty, setQty] = useState<Record<string, number>>({});
+
+  const picked = Object.values(qty).reduce((a, b) => a + b, 0);
+  const startEditing = () => {
+    // Dishes the admin has since removed are dropped from the starting point so the customer picks replacements.
+    setQty(Object.fromEntries(view.items.filter((i) => i.available).map((i) => [i.menuItemId, i.quantity])));
+    setError(null);
+    setEditing(true);
+  };
+  const bump = (id: string, delta: number) =>
+    setQty((prev) => {
+      if (delta > 0 && picked >= view.mealsPerDelivery) return prev;
+      const next = Math.max(0, (prev[id] ?? 0) + delta);
+      const copy = { ...prev, [id]: next };
+      if (next === 0) delete copy[id];
+      return copy;
+    });
+  const saveDishes = () =>
+    run(async () => {
+      await updateSubscriptionDishesAction(
+        view.id,
+        Object.entries(qty).map(([menuItemId, quantity]) => ({ menuItemId, quantity }))
+      );
+      return "Dishes updated.";
+    });
 
   const paused = view.status === "PAUSED";
   const card = { background: "var(--brand-surface)", border: "1px solid var(--glass-border)" };
@@ -89,12 +118,65 @@ export const ManageSubscription: React.FC<{ view: View }> = ({ view }) => {
         </p>
         {!paused && <p className="text-sm" style={muted}>Next delivery: <strong style={strong}>{day(view.nextDeliveryDate)}</strong></p>}
         <p className="text-xs" style={muted}>Delivering to {view.deliveryAddress}</p>
-        <ul className="text-sm pt-2 space-y-1" style={muted}>
-          {view.items.map((i) => (
-            <li key={i.title}>{i.quantity} × {i.title}</li>
-          ))}
-        </ul>
+        {!editing && (
+          <>
+            <ul className="text-sm pt-2 space-y-1" style={muted}>
+              {view.items.map((i) => (
+                <li key={i.menuItemId}>
+                  {i.quantity} × {i.title}
+                  {!i.available && <span className="ml-2 text-xs font-bold" style={{ color: "#f87171" }}>No longer available: please swap</span>}
+                </li>
+              ))}
+            </ul>
+            {view.dishesLocked ? (
+              <p className="text-xs pt-1" style={muted}>
+                Your next delivery is already being prepared. You can change dishes again once it&apos;s on its way.
+              </p>
+            ) : (
+              <button type="button" onClick={startEditing} className="text-sm font-bold underline pt-1" style={{ color: "var(--brand-primary)" }}>
+                Change dishes
+              </button>
+            )}
+          </>
+        )}
       </section>
+
+      {editing && (
+        <section className="rounded-2xl p-6 space-y-4" style={card}>
+          <div>
+            <h2 className="font-heading font-bold text-lg" style={strong}>Change your dishes</h2>
+            <p className="text-sm" style={muted}>
+              Choose exactly <strong style={strong}>{view.mealsPerDelivery}</strong> meals. Chosen{" "}
+              <strong style={{ color: picked === view.mealsPerDelivery ? "#4ade80" : "var(--brand-primary)" }}>{picked}</strong> of {view.mealsPerDelivery}.
+              Applies to your next delivery that hasn&apos;t been locked in yet.
+            </p>
+          </div>
+          <ul className="space-y-2">
+            {view.menu.map((m) => {
+              const n = qty[m.id] ?? 0;
+              return (
+                <li key={m.id} className="flex items-center justify-between rounded-xl px-3 py-2" style={{ background: "var(--brand-surface-high)" }}>
+                  <span>
+                    <span className="block text-sm font-bold" style={strong}>{m.title}</span>
+                    <span className="block text-xs" style={muted}>{m.category}</span>
+                  </span>
+                  <span className="flex items-center gap-3">
+                    <button type="button" aria-label={`Remove one ${m.title}`} disabled={n === 0} onClick={() => bump(m.id, -1)} className="h-9 w-9 rounded-lg font-bold disabled:opacity-30" style={{ border: "1px solid var(--glass-border)", ...strong }}>−</button>
+                    <span className="w-5 text-center font-bold tabular-nums" style={strong}>{n}</span>
+                    <button type="button" aria-label={`Add one ${m.title}`} disabled={picked >= view.mealsPerDelivery} onClick={() => bump(m.id, 1)} className="h-9 w-9 rounded-lg font-bold disabled:opacity-30" style={{ border: "1px solid var(--glass-border)", ...strong }}>+</button>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="flex gap-3">
+            <button type="button" disabled={busy || picked !== view.mealsPerDelivery} onClick={saveDishes} className="h-11 px-5 rounded-xl text-sm font-bold disabled:opacity-40" style={{ background: "var(--brand-primary)", color: "var(--brand-on-primary)" }}>
+              {picked === view.mealsPerDelivery ? "Save dishes" : `Choose ${view.mealsPerDelivery - picked} more`}
+            </button>
+            <button type="button" onClick={() => setEditing(false)} className="h-11 px-4 text-sm font-bold" style={muted}>Cancel</button>
+          </div>
+        </section>
+      )}
 
       {!paused && (
         <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">

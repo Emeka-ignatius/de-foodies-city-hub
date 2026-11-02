@@ -1,6 +1,7 @@
 import { db } from "./db";
 import { computePlanPrice } from "./meal-plan-pricing";
 import { addDays, isChangeLocked, nextOpenDelivery, stepDays } from "./subscription-schedule";
+import { validateDishSelection } from "./subscription-service";
 
 /** What one delivery costs, from the prices frozen when the customer subscribed. */
 export function cycleAmountFor(s: {
@@ -113,6 +114,13 @@ export async function getManageView(userId: string) {
   if (!s) return null;
 
   const cutoffHours = await getCutoffHours();
+  const menu = await db.mealPrepMenuItem.findMany({
+    where: { menuItem: { isAvailable: true } },
+    orderBy: { sortOrder: "asc" },
+    include: { menuItem: { include: { category: true } } },
+  });
+  const availableIds = new Set(menu.map((m) => m.menuItemId));
+  const dishesLocked = await areDishesLocked(s, new Date(), cutoffHours);
   return {
     id: s.id,
     status: s.status as "ACTIVE" | "PAUSED",
@@ -122,10 +130,85 @@ export async function getManageView(userId: string) {
     nextDeliveryDate: s.nextDeliveryDate.toISOString(),
     deliveryAddress: s.deliveryAddress,
     cutoffHours,
-    items: s.items.map((i) => ({ title: i.menuItem.title, quantity: i.quantity })),
+    items: s.items.map((i) => ({
+      menuItemId: i.menuItemId,
+      title: i.menuItem.title,
+      quantity: i.quantity,
+      // A dish the admin has since removed from meal plans: the customer should swap it.
+      available: availableIds.has(i.menuItemId),
+    })),
+    menu: menu.map((m) => ({ id: m.menuItem.id, title: m.menuItem.title, category: m.menuItem.category.title })),
+    dishesLocked,
     upcoming: s.cycles.map((c) => ({
       date: c.deliveryDate.toISOString(),
       status: c.status as "SCHEDULED" | "SKIPPED" | "CHARGED" | "FAILED",
     })),
   };
+}
+
+/**
+ * Dishes feed the order that is built ~24h before delivery, so they can change right up to the cutoff for
+ * the next delivery. After that the change would land on a delivery that is already locked in; it reopens
+ * once that delivery has been sent to the kitchen and the plan moves on to the following one.
+ */
+async function areDishesLocked(
+  s: { id: string; status: string; nextDeliveryDate: Date },
+  now: Date,
+  cutoffHours: number
+) {
+  if (s.status === "ACTIVE") return isChangeLocked(s.nextDeliveryDate, now, cutoffHours);
+  // A paused plan only matters if a paid delivery is still waiting to be prepared.
+  const paidPending = await db.subscriptionCycle.findFirst({
+    where: { subscriptionId: s.id, deliveryDate: s.nextDeliveryDate, status: "CHARGED", orderId: null },
+  });
+  return !!paidPending && isChangeLocked(s.nextDeliveryDate, now, cutoffHours);
+}
+
+export async function updateSubscriptionDishes(
+  subscriptionId: string,
+  userId: string,
+  items: { menuItemId: string; quantity: number }[],
+  now = new Date()
+) {
+  const s = await getOwned(subscriptionId, userId);
+  if (s.status !== "ACTIVE" && s.status !== "PAUSED") throw new Error("This plan can't be changed");
+
+  const cutoff = await getCutoffHours();
+  if (await areDishesLocked(s, now, cutoff)) {
+    throw new Error("Your next delivery is already being prepared. You can change your dishes again once it's on its way.");
+  }
+
+  await validateDishSelection(items, s.mealsPerDelivery);
+  await db.$transaction([
+    db.subscriptionItem.deleteMany({ where: { subscriptionId: s.id } }),
+    db.subscriptionItem.createMany({
+      data: items.map((i) => ({ subscriptionId: s.id, menuItemId: i.menuItemId, quantity: i.quantity })),
+    }),
+  ]);
+}
+
+/** Paid cycles that need a human (e.g. money received after a delivery was skipped). */
+export async function listPaymentsNeedingReview() {
+  const rows = await db.subscriptionCycle.findMany({
+    where: { failureReason: { startsWith: "REVIEW:" } },
+    include: { subscription: { include: { user: { select: { email: true, name: true } } } } },
+    orderBy: { createdAt: "desc" },
+    take: 20,
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    customer: r.subscription.user.name ?? r.subscription.user.email,
+    email: r.subscription.user.email,
+    amount: r.amount.toString(),
+    reference: r.paymentReference,
+    deliveryDate: r.deliveryDate.toISOString(),
+    note: (r.failureReason ?? "").replace(/^REVIEW:\s*/, ""),
+  }));
+}
+
+export async function resolveReview(cycleId: string) {
+  await db.subscriptionCycle.updateMany({
+    where: { id: cycleId, failureReason: { startsWith: "REVIEW:" } },
+    data: { failureReason: "Resolved by admin" },
+  });
 }

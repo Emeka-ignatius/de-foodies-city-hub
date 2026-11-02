@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { tx, mockDb, mockCharge, mockEmail, mockAnnounce } = vi.hoisted(() => {
+const { tx, mockDb, mockCharge, mockVerify, mockEmail, mockAnnounce } = vi.hoisted(() => {
   const tx = {
     instantOrder: { create: vi.fn() },
     instantOrderItem: { create: vi.fn() },
@@ -13,10 +13,13 @@ const { tx, mockDb, mockCharge, mockEmail, mockAnnounce } = vi.hoisted(() => {
     subscription: { findMany: vi.fn(), update: vi.fn() },
     $transaction: vi.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)),
   };
-  return { tx, mockDb, mockCharge: vi.fn(), mockEmail: vi.fn(), mockAnnounce: vi.fn() };
+  return { tx, mockDb, mockCharge: vi.fn(), mockVerify: vi.fn(), mockEmail: vi.fn(), mockAnnounce: vi.fn() };
 });
 vi.mock("../../lib/db", () => ({ db: mockDb }));
-vi.mock("../../lib/paystack-server", () => ({ chargeAuthorization: (...a: unknown[]) => mockCharge(...a) }));
+vi.mock("../../lib/paystack-server", () => ({
+  chargeAuthorization: (...a: unknown[]) => mockCharge(...a),
+  verifyTransaction: (...a: unknown[]) => mockVerify(...a),
+}));
 vi.mock("../../lib/mail", () => ({ sendSubscriptionChargeFailedEmail: (...a: unknown[]) => mockEmail(...a) }));
 vi.mock("../../lib/order-service", () => ({ announceOrder: (...a: unknown[]) => mockAnnounce(...a) }));
 
@@ -84,7 +87,7 @@ describe("runSubscriptionBilling", () => {
       .mockResolvedValueOnce({ count: 0 }) // expire pass
       .mockResolvedValueOnce({ count: 1 }) // claim attempt
       .mockResolvedValueOnce({ count: 1 }); // mark charged
-    mockCharge.mockResolvedValue({ ok: true, reference: "SUBCHG-c1-1", message: "Approved" });
+    mockCharge.mockResolvedValue({ outcome: "success", reference: "SUBCHG-c1-1", message: "Approved" });
 
     const s = await runSubscriptionBilling(NOW);
 
@@ -108,7 +111,7 @@ describe("runSubscriptionBilling", () => {
   it("marks a declined charge FAILED and emails the customer on the first failure", async () => {
     mockDb.subscriptionCycle.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([cycle()]);
     mockDb.subscriptionCycle.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
-    mockCharge.mockResolvedValue({ ok: false, reference: "r", message: "Insufficient funds" });
+    mockCharge.mockResolvedValue({ outcome: "failed", reference: "r", message: "Insufficient funds" });
 
     const s = await runSubscriptionBilling(NOW);
 
@@ -125,7 +128,8 @@ describe("runSubscriptionBilling", () => {
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([cycle({ attempts: 1, status: "FAILED" })]);
     mockDb.subscriptionCycle.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
-    mockCharge.mockResolvedValue({ ok: false, reference: "r", message: "declined" });
+    mockVerify.mockResolvedValue("failed"); // previous attempt definitely did not take money
+    mockCharge.mockResolvedValue({ outcome: "failed", reference: "r", message: "declined" });
     await runSubscriptionBilling(NOW);
     expect(mockEmail).not.toHaveBeenCalled();
   });
@@ -186,5 +190,111 @@ describe("runSubscriptionBilling", () => {
     expect(s.cyclesCreated).toBe(1);
     expect(mockDb.subscription.update.mock.calls[0][0].data.nextDeliveryDate.getDate()).toBe(15);
     expect(mockDb.subscriptionCycle.create.mock.calls[0][0].data).toMatchObject({ status: "SCHEDULED", amount: 6800 });
+  });
+});
+
+describe("charge safety (never double-charge, never mislead)", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mockDb.$transaction.mockImplementation(async (cb: (t: typeof tx) => unknown) => cb(tx));
+    mockDb.mealPlanSettings.findUnique.mockResolvedValue({ changeCutoffHours: 48 });
+    empty();
+  });
+
+  const due = (over = {}) => {
+    mockDb.subscriptionCycle.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([cycle(over)]);
+  };
+
+  it("an unclear result (timeout) is verified by reference; if it actually succeeded we mark it CHARGED, not failed", async () => {
+    due();
+    mockDb.subscriptionCycle.updateMany
+      .mockResolvedValueOnce({ count: 0 }) // expire
+      .mockResolvedValueOnce({ count: 1 }) // claim
+      .mockResolvedValueOnce({ count: 1 }); // mark charged
+    mockCharge.mockResolvedValue({ outcome: "unknown", reference: "SUBCHG-c1-1", message: "timeout" });
+    mockVerify.mockResolvedValue("success");
+
+    const s = await runSubscriptionBilling(NOW);
+
+    expect(s.charged).toBe(1);
+    expect(s.failed).toBe(0);
+    expect(mockVerify).toHaveBeenCalledWith("SUBCHG-c1-1");
+    expect(mockEmail).not.toHaveBeenCalled();
+  });
+
+  it("an unclear result that Paystack still can't confirm stays PENDING: no failure, no email, no retry charge", async () => {
+    due();
+    mockDb.subscriptionCycle.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
+    mockCharge.mockResolvedValue({ outcome: "unknown", reference: "SUBCHG-c1-1", message: "ongoing" });
+    mockVerify.mockResolvedValue("pending");
+
+    const s = await runSubscriptionBilling(NOW);
+
+    expect(s.pending).toBe(1);
+    expect(s.failed).toBe(0);
+    expect(mockEmail).not.toHaveBeenCalled();
+    expect(mockDb.subscriptionCycle.update).toHaveBeenCalledWith({
+      where: { id: "c1" },
+      data: { failureReason: "Awaiting payment confirmation from Paystack" },
+    });
+  });
+
+  it("before retrying, a previous attempt that actually succeeded is recognised and NOT charged again", async () => {
+    due({ attempts: 1 });
+    mockDb.subscriptionCycle.updateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
+    mockVerify.mockResolvedValue("success"); // attempt 1 went through after all
+
+    const s = await runSubscriptionBilling(NOW);
+
+    expect(mockVerify).toHaveBeenCalledWith("SUBCHG-c1-1");
+    expect(mockCharge).not.toHaveBeenCalled();
+    expect(s.charged).toBe(1);
+  });
+
+  it("does not retry while the previous attempt is still processing", async () => {
+    due({ attempts: 1 });
+    mockVerify.mockResolvedValue("pending");
+    const s = await runSubscriptionBilling(NOW);
+    expect(mockCharge).not.toHaveBeenCalled();
+    expect(s.pending).toBe(1);
+  });
+
+  it("does not retry when Paystack can't be reached to check the previous attempt", async () => {
+    due({ attempts: 2 });
+    mockVerify.mockResolvedValue("error");
+    await runSubscriptionBilling(NOW);
+    expect(mockCharge).not.toHaveBeenCalled();
+  });
+
+  it("retries with a NEW reference once the previous attempt is confirmed not charged", async () => {
+    due({ attempts: 1, status: "FAILED" });
+    mockDb.subscriptionCycle.updateMany
+      .mockResolvedValueOnce({ count: 0 })
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 1 });
+    mockVerify.mockResolvedValue("not_found");
+    mockCharge.mockResolvedValue({ outcome: "success", reference: "SUBCHG-c1-2", message: "ok" });
+
+    const s = await runSubscriptionBilling(NOW);
+
+    expect(mockCharge).toHaveBeenCalledWith(expect.objectContaining({ reference: "SUBCHG-c1-2" }));
+    expect(s.charged).toBe(1);
+  });
+
+  it("a configuration problem (bad API key) is not the customer's fault: attempt released, no email, error reported", async () => {
+    due();
+    mockDb.subscriptionCycle.updateMany
+      .mockResolvedValueOnce({ count: 0 }) // expire
+      .mockResolvedValueOnce({ count: 1 }) // claim
+      .mockResolvedValueOnce({ count: 1 }); // release
+    mockCharge.mockResolvedValue({ outcome: "config", reference: "r", message: "Invalid key" });
+
+    const s = await runSubscriptionBilling(NOW);
+
+    expect(s.errors[0]).toContain("Paystack configuration problem");
+    expect(s.failed).toBe(0);
+    expect(mockEmail).not.toHaveBeenCalled();
+    const release = mockDb.subscriptionCycle.updateMany.mock.calls[2][0];
+    expect(release.data).toEqual({ attempts: 0 });
   });
 });

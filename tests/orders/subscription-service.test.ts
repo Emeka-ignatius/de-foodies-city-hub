@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const { tx, mockDb } = vi.hoisted(() => {
   const tx = {
     subscription: { deleteMany: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
-    subscriptionCycle: { updateMany: vi.fn() },
+    subscriptionCycle: { updateMany: vi.fn(), update: vi.fn() },
   };
   const mockDb = {
     mealPlanTier: { findUnique: vi.fn() },
@@ -111,6 +111,22 @@ describe("activateFromPayment", () => {
     tx.subscriptionCycle.updateMany.mockResolvedValue({ count: 1 });
     await activateFromPayment({ cycleId: "c1", reference: "r", paidKobo: 770000, authorization: { authorization_code: "AUTH_y", reusable: true, channel: "bank" } });
     expect(tx.subscription.update).not.toHaveBeenCalled();
+  });
+
+  it("flags money that arrives for an already-skipped delivery instead of losing track of it", async () => {
+    mockDb.subscriptionCycle.findUnique.mockResolvedValue({ ...cycle, status: "SKIPPED", paymentReference: null });
+    tx.subscriptionCycle.updateMany.mockResolvedValue({ count: 0 });
+    const res = await activateFromPayment({ cycleId: "c1", reference: "LATE1", paidKobo: 770000 });
+    expect(res.processed).toBe(0);
+    expect(tx.subscriptionCycle.update.mock.calls[0][0].data).toMatchObject({ paymentReference: "LATE1" });
+    expect(tx.subscriptionCycle.update.mock.calls[0][0].data.failureReason).toMatch(/^REVIEW:/);
+  });
+
+  it("does not re-flag a skipped delivery whose payment was already recorded", async () => {
+    mockDb.subscriptionCycle.findUnique.mockResolvedValue({ ...cycle, status: "SKIPPED", paymentReference: "LATE1" });
+    tx.subscriptionCycle.updateMany.mockResolvedValue({ count: 0 });
+    await activateFromPayment({ cycleId: "c1", reference: "LATE1", paidKobo: 770000 });
+    expect(tx.subscriptionCycle.update).not.toHaveBeenCalled();
   });
 
   it("is idempotent on replay", async () => {

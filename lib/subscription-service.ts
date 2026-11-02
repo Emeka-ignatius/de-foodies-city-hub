@@ -39,19 +39,7 @@ export async function createPendingSubscription(input: StartSubscriptionInput) {
     deliveryFee: settings.deliveryFee,
   });
 
-  // Meal selection: unique dishes, whole quantities, exactly the plan's meal count.
-  const ids = input.items.map((i) => i.menuItemId);
-  if (new Set(ids).size !== ids.length) throw new Error("Duplicate dishes in selection");
-  if (input.items.some((i) => !Number.isInteger(i.quantity) || i.quantity < 1)) throw new Error("Invalid quantity");
-  const picked = input.items.reduce((n, i) => n + i.quantity, 0);
-  if (picked !== price.mealsPerDelivery) {
-    throw new Error(`Choose exactly ${price.mealsPerDelivery} meals (you chose ${picked})`);
-  }
-  const allowed = await db.mealPrepMenuItem.findMany({
-    where: { menuItemId: { in: ids }, menuItem: { isAvailable: true } },
-    select: { menuItemId: true },
-  });
-  if (allowed.length !== ids.length) throw new Error("One or more dishes are not available for meal plans");
+  await validateDishSelection(input.items, price.mealsPerDelivery);
 
   const deliveryDate = nextDeliveryDate(new Date(), settings.deliveryWeekday, settings.changeCutoffHours);
 
@@ -134,6 +122,17 @@ export async function activateFromPayment(opts: {
         });
       }
     }
+    if (updated.count === 0 && cycle.status === "SKIPPED" && !cycle.paymentReference) {
+      // Money arrived for a delivery we had already skipped (e.g. a charge that looked failed finally settled).
+      // Don't lose track of it: flag it so an admin can refund it or arrange the delivery.
+      await tx.subscriptionCycle.update({
+        where: { id: cycle.id },
+        data: {
+          paymentReference: opts.reference,
+          failureReason: "REVIEW: payment received after this delivery was skipped. Refund it or arrange the delivery.",
+        },
+      });
+    }
     return updated.count;
   });
 
@@ -148,4 +147,23 @@ export async function activateFromPayment(opts: {
   }
 
   return { processed, subscriptionId: cycle.subscriptionId, savedCard: !!reusable };
+}
+
+/**
+ * A meal selection is valid when it has unique dishes, whole quantities, adds up to exactly the plan's
+ * meal count, and every dish is currently opened up for meal plans by an admin.
+ */
+export async function validateDishSelection(items: { menuItemId: string; quantity: number }[], mealsPerDelivery: number) {
+  const ids = items.map((i) => i.menuItemId);
+  if (new Set(ids).size !== ids.length) throw new Error("Duplicate dishes in selection");
+  if (items.some((i) => !Number.isInteger(i.quantity) || i.quantity < 1)) throw new Error("Invalid quantity");
+  const picked = items.reduce((n, i) => n + i.quantity, 0);
+  if (picked !== mealsPerDelivery) {
+    throw new Error(`Choose exactly ${mealsPerDelivery} meals (you chose ${picked})`);
+  }
+  const allowed = await db.mealPrepMenuItem.findMany({
+    where: { menuItemId: { in: ids }, menuItem: { isAvailable: true } },
+    select: { menuItemId: true },
+  });
+  if (allowed.length !== ids.length) throw new Error("One or more dishes are not available for meal plans");
 }

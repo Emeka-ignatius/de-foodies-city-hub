@@ -10,6 +10,8 @@ import {
   pauseSubscription,
   resumeSubscription,
   skipNextDelivery,
+  updateSubscriptionDishes,
+  resolveReview,
 } from "../lib/subscription-lifecycle";
 import { activateFromPayment, createPendingSubscription } from "../lib/subscription-service";
 
@@ -105,4 +107,25 @@ export async function cancelSubscriptionAction(id: string) {
   const u = await requireUser();
   await cancelSubscription(id, u.id);
   done();
+}
+
+export async function updateSubscriptionDishesAction(
+  id: string,
+  items: { menuItemId: string; quantity: number }[]
+) {
+  const u = await requireUser();
+  const parsed = z
+    .array(z.object({ menuItemId: z.string().min(1), quantity: z.number().int().min(1) }))
+    .min(1)
+    .parse(items);
+  await updateSubscriptionDishes(id, u.id, parsed);
+  done();
+}
+
+export async function resolveReviewAction(cycleId: string) {
+  const session = await auth();
+  const role = session?.user?.role;
+  if (role !== "ADMIN" && role !== "SYSTEM_ADMIN") throw new Error("Admins only");
+  await resolveReview(cycleId);
+  revalidatePath("/admin");
 }

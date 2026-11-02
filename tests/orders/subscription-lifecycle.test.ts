@@ -3,14 +3,17 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const { mockDb } = vi.hoisted(() => ({
   mockDb: {
     subscription: { findUnique: vi.fn(), update: vi.fn(), findFirst: vi.fn() },
+    subscriptionItem: { deleteMany: vi.fn(), createMany: vi.fn() },
     subscriptionCycle: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
     mealPlanSettings: { findUnique: vi.fn() },
     $transaction: vi.fn(async (ops: unknown[]) => ops),
   },
 }));
 vi.mock("../../lib/db", () => ({ db: mockDb }));
+const { mockValidate } = vi.hoisted(() => ({ mockValidate: vi.fn() }));
+vi.mock("../../lib/subscription-service", () => ({ validateDishSelection: (...a: unknown[]) => mockValidate(...a) }));
 
-import { cancelSubscription, pauseSubscription, resumeSubscription, skipNextDelivery } from "../../lib/subscription-lifecycle";
+import { cancelSubscription, pauseSubscription, resumeSubscription, skipNextDelivery, updateSubscriptionDishes } from "../../lib/subscription-lifecycle";
 
 const sub = (over = {}) => ({
   id: "s1",
@@ -92,5 +95,51 @@ describe("subscription lifecycle", () => {
     expect(mockDb.subscriptionCycle.deleteMany).toHaveBeenCalledWith({
       where: { subscriptionId: "s1", status: { in: ["SCHEDULED", "FAILED"] } },
     });
+  });
+});
+
+describe("changing dishes", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDb.mealPlanSettings.findUnique.mockResolvedValue({ changeCutoffHours: 48 });
+    mockValidate.mockResolvedValue(undefined);
+  });
+  const items = [{ menuItemId: "m2", quantity: 7 }];
+
+  it("replaces the dishes while the next delivery is still open for changes", async () => {
+    mockDb.subscription.findUnique.mockResolvedValue(sub());
+    await updateSubscriptionDishes("s1", "u1", items, new Date(2026, 10, 1)); // a week before 8 Nov
+    expect(mockValidate).toHaveBeenCalledWith(items, 7);
+    expect(mockDb.subscriptionItem.deleteMany).toHaveBeenCalledWith({ where: { subscriptionId: "s1" } });
+    expect(mockDb.subscriptionItem.createMany.mock.calls[0][0].data).toEqual([
+      { subscriptionId: "s1", menuItemId: "m2", quantity: 7 },
+    ]);
+  });
+
+  it("is locked once the next delivery is inside the cutoff window", async () => {
+    mockDb.subscription.findUnique.mockResolvedValue(sub());
+    await expect(updateSubscriptionDishes("s1", "u1", items, new Date(2026, 10, 7))).rejects.toThrow("already being prepared");
+    expect(mockDb.subscriptionItem.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("a paused plan with nothing paid pending can always change dishes", async () => {
+    mockDb.subscription.findUnique.mockResolvedValue(sub({ status: "PAUSED" }));
+    mockDb.subscriptionCycle.findFirst.mockResolvedValue(null);
+    await updateSubscriptionDishes("s1", "u1", items, new Date(2026, 10, 7));
+    expect(mockDb.subscriptionItem.createMany).toHaveBeenCalled();
+  });
+
+  it("rejects an invalid selection without touching the saved dishes", async () => {
+    mockDb.subscription.findUnique.mockResolvedValue(sub());
+    mockValidate.mockRejectedValue(new Error("Choose exactly 7 meals (you chose 5)"));
+    await expect(updateSubscriptionDishes("s1", "u1", items, new Date(2026, 10, 1))).rejects.toThrow("Choose exactly 7 meals");
+    expect(mockDb.subscriptionItem.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("refuses someone else's plan and cancelled plans", async () => {
+    mockDb.subscription.findUnique.mockResolvedValue(sub({ userId: "other" }));
+    await expect(updateSubscriptionDishes("s1", "u1", items)).rejects.toThrow("Subscription not found");
+    mockDb.subscription.findUnique.mockResolvedValue(sub({ status: "CANCELLED" }));
+    await expect(updateSubscriptionDishes("s1", "u1", items)).rejects.toThrow("can't be changed");
   });
 });

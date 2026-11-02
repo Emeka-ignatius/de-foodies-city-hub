@@ -2,7 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { sendSubscriptionChargeFailedEmail } from "./mail";
 import { announceOrder } from "./order-service";
-import { chargeAuthorization } from "./paystack-server";
+import { chargeAuthorization, verifyTransaction } from "./paystack-server";
 import { cycleAmountFor, getCutoffHours } from "./subscription-lifecycle";
 import { addDays, MAX_CHARGE_ATTEMPTS, ORDER_LEAD_HOURS, stepDays } from "./subscription-schedule";
 
@@ -15,6 +15,8 @@ export interface BillingSummary {
   skipped: number;
   charged: number;
   failed: number;
+  /** Charges whose outcome Paystack hasn't confirmed yet; they are re-checked on the next run, never re-charged blindly. */
+  pending: number;
   errors: string[];
 }
 
@@ -27,7 +29,7 @@ export interface BillingSummary {
  *   4. charges saved cards for deliveries that have just passed the change cutoff.
  */
 export async function runSubscriptionBilling(now = new Date()): Promise<BillingSummary> {
-  const summary: BillingSummary = { ordersCreated: 0, cyclesCreated: 0, skipped: 0, charged: 0, failed: 0, errors: [] };
+  const summary: BillingSummary = { ordersCreated: 0, cyclesCreated: 0, skipped: 0, charged: 0, failed: 0, pending: 0, errors: [] };
   const cutoffHours = await getCutoffHours();
 
   // 1. Orders for paid deliveries (paused/cancelled plans still receive what they already paid for).
@@ -76,7 +78,8 @@ export async function runSubscriptionBilling(now = new Date()): Promise<BillingS
     try {
       const outcome = await chargeCycle(cycle);
       if (outcome === "charged") summary.charged++;
-      else summary.failed++;
+      else if (outcome === "failed") summary.failed++;
+      else if (outcome === "pending") summary.pending++;
     } catch (err) {
       summary.errors.push(`charge ${cycle.id}: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -175,17 +178,47 @@ async function ensureNextCycle(s: {
   return created;
 }
 
-async function chargeCycle(cycle: CycleForCharge): Promise<"charged" | "failed"> {
+type ChargeResultKind = "charged" | "failed" | "pending" | "deferred";
+
+const attemptRef = (cycleId: string, attempt: number) => `SUBCHG-${cycleId}-${attempt}`;
+
+async function markCharged(cycleId: string, reference: string) {
+  await db.subscriptionCycle.updateMany({
+    where: { id: cycleId, status: { in: ["SCHEDULED", "FAILED"] } },
+    data: { status: "CHARGED", paymentReference: reference, failureReason: null },
+  });
+}
+
+/**
+ * Charges one delivery. The rule that protects customers' money: a charge is never repeated until the
+ * previous attempt is known NOT to have gone through (verified by reference with Paystack).
+ */
+async function chargeCycle(cycle: CycleForCharge): Promise<ChargeResultKind> {
   const s = cycle.subscription;
   const email = s.authEmail ?? s.user.email;
-  const attempt = cycle.attempts + 1;
 
-  // Claim this attempt first so two overlapping runs can never charge the same cycle twice.
+  // 0. Settle the previous attempt first. It may have succeeded after we gave up waiting.
+  if (cycle.attempts > 0) {
+    const prevRef = attemptRef(cycle.id, cycle.attempts);
+    const prev = await verifyTransaction(prevRef);
+    if (prev === "success") {
+      await markCharged(cycle.id, prevRef);
+      return "charged";
+    }
+    // Still processing, or we couldn't reach Paystack: wait for the next run rather than risk a double charge.
+    if (prev === "pending" || prev === "error") return "pending";
+    // "failed" or "not_found": the previous attempt definitely did not take money, safe to try again.
+  }
+
+  const attempt = cycle.attempts + 1;
+  const reference = attemptRef(cycle.id, attempt);
+
+  // 1. Claim this attempt so two overlapping runs can never charge the same cycle twice.
   const claimed = await db.subscriptionCycle.updateMany({
     where: { id: cycle.id, attempts: cycle.attempts, status: { in: ["SCHEDULED", "FAILED"] } },
     data: { attempts: attempt },
   });
-  if (claimed.count !== 1) return "failed";
+  if (claimed.count !== 1) return "deferred";
 
   const fail = async (reason: string, noRetry = false) => {
     await db.subscriptionCycle.update({ where: { id: cycle.id }, data: { status: "FAILED", failureReason: reason } });
@@ -201,19 +234,41 @@ async function chargeCycle(cycle: CycleForCharge): Promise<"charged" | "failed">
     return fail("No saved card on file", true);
   }
 
+  // 2. Charge.
   const result = await chargeAuthorization({
     authorizationCode: s.paystackAuthCode,
     email,
     amountKobo: Math.round(Number(cycle.amount) * 100),
-    reference: `SUBCHG-${cycle.id}-${attempt}`,
+    reference,
     metadata: { cycleId: cycle.id, subscriptionId: s.id },
   });
 
-  if (!result.ok) return fail(result.message);
+  switch (result.outcome) {
+    case "success":
+      await markCharged(cycle.id, result.reference);
+      return "charged";
 
-  await db.subscriptionCycle.updateMany({
-    where: { id: cycle.id, status: { in: ["SCHEDULED", "FAILED"] } },
-    data: { status: "CHARGED", paymentReference: result.reference, failureReason: null },
-  });
-  return "charged";
+    case "failed":
+      return fail(result.message);
+
+    case "config":
+      // Our setup is broken (e.g. bad API key), not the customer's card: undo the attempt, don't email anyone.
+      await db.subscriptionCycle.updateMany({ where: { id: cycle.id, attempts: attempt }, data: { attempts: cycle.attempts } });
+      throw new Error(`Paystack configuration problem: ${result.message}`);
+
+    case "unknown": {
+      // We don't know if the money moved. Ask Paystack straight away; if still unclear, leave it for the next run.
+      const state = await verifyTransaction(reference);
+      if (state === "success") {
+        await markCharged(cycle.id, reference);
+        return "charged";
+      }
+      if (state === "failed") return fail(result.message);
+      await db.subscriptionCycle.update({
+        where: { id: cycle.id },
+        data: { failureReason: "Awaiting payment confirmation from Paystack" },
+      });
+      return "pending";
+    }
+  }
 }
