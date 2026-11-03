@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { isOrderable } from "./branch-availability";
 import { BentoMenuItem } from "../components/bento/BentoCard";
 import { SEED_MENU } from "../constants/seed-menu";
 
@@ -48,9 +49,8 @@ export async function getPublicMenuCatalog(branchId?: string): Promise<{
           ? branchOverride.branchPriceOverride.toString()
           : item.basePrice.toString();
 
-        const effectiveAvailable = branchOverride
-          ? branchOverride.isAvailableAtBranch && item.isAvailable
-          : item.isAvailable;
+        // Branch switch + "sold out today" + the dish's global switch, via the one shared rule.
+        const effectiveAvailable = isOrderable(item.isAvailable, branchOverride);
 
         return {
           id: item.id,

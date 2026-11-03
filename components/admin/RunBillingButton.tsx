@@ -14,7 +14,7 @@ export const RunBillingButton: React.FC = () => {
     try {
       const s = await runBillingNowAction();
       setResult(
-        `Orders created ${s.ordersCreated} · deliveries scheduled ${s.cyclesCreated} · charged ${s.charged} · failed ${s.failed} · skipped ${s.skipped}` +
+        `Orders created ${s.ordersCreated} · deliveries scheduled ${s.cyclesCreated} · charged ${s.charged} · failed ${s.failed} · awaiting confirmation ${s.pending} · skipped ${s.skipped}` +
           (s.errors.length ? ` · errors: ${s.errors.join("; ")}` : "")
       );
     } catch (e) {

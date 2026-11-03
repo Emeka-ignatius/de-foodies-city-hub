@@ -13,6 +13,8 @@ interface StaffShellProps {
 
 const PORTAL_LINKS = [
   { label: "Overview", href: "/admin", roles: ["ADMIN", "SYSTEM_ADMIN"] },
+  { label: "Menu & Pricing", href: "/admin/menu", roles: ["ADMIN", "SYSTEM_ADMIN"] },
+  { label: "Tables", href: "/admin/tables", roles: ["ADMIN", "SYSTEM_ADMIN"] },
   { label: "Meal-Prep", href: "/admin/meal-prep", roles: ["ADMIN", "SYSTEM_ADMIN"] },
   { label: "Features", href: "/admin/features", roles: ["SYSTEM_ADMIN"] },
   { label: "Kitchen", href: "/kitchen", roles: ["KITCHEN_STAFF", "ADMIN", "SYSTEM_ADMIN"] },

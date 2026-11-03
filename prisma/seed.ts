@@ -19,6 +19,12 @@ async function main() {
     },
   });
 
+  // A starter set of dine-in tables so dine-in works out of the box. Admins manage these at /admin/tables.
+  await db.diningTable.createMany({
+    data: Array.from({ length: 6 }, (_, i) => ({ branchId: branch.id, label: `Table ${i + 1}`, seats: 4, sortOrder: i })),
+    skipDuplicates: true,
+  });
+
   const categories = new Map<string, string>();
   for (const item of SEED_MENU) {
     if (categories.has(item.category.slug)) continue;

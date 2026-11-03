@@ -1,4 +1,4 @@
-import { Role, FulfillmentStatus } from "@prisma/client";
+import { Role, FulfillmentStatus, FulfillmentType } from "@prisma/client";
 
 export { Role, FulfillmentStatus };
 
@@ -12,7 +12,9 @@ export { Role, FulfillmentStatus };
 export function canRoleTransitionStatus(
   role: Role,
   fromStatus: FulfillmentStatus,
-  toStatus: FulfillmentStatus
+  toStatus: FulfillmentStatus,
+  /** Needed to know whether the kitchen may complete the order itself (pickup / dine-in). Unknown = treated as delivery. */
+  fulfillmentType?: FulfillmentType
 ): boolean {
   // The AWAITING_PAYMENT -> CONFIRMED transition is webhook-only.
   // No role — including ADMIN or SYSTEM_ADMIN — may manually trigger it.
@@ -31,6 +33,16 @@ export function canRoleTransitionStatus(
       return true;
     }
     if (fromStatus === FulfillmentStatus.PREPARING && toStatus === FulfillmentStatus.READY) {
+      return true;
+    }
+    // Nobody else handles a pickup or dine-in order once it is ready, so the kitchen hands it over (collected / served).
+    // Delivery orders still go through a delivery agent.
+    if (
+      fromStatus === FulfillmentStatus.READY &&
+      toStatus === FulfillmentStatus.DELIVERED &&
+      fulfillmentType !== undefined &&
+      fulfillmentType !== FulfillmentType.DELIVERY
+    ) {
       return true;
     }
     return false;

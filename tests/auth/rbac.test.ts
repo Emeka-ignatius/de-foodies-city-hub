@@ -55,4 +55,19 @@ describe("RBAC Transition Guard", () => {
       false
     );
   });
+  it("lets KITCHEN_STAFF finish a PICKUP or DINE_IN order (collected / served) since no one else would", () => {
+    expect(canRoleTransitionStatus("KITCHEN_STAFF", "READY", "DELIVERED", "PICKUP" as never)).toBe(true);
+    expect(canRoleTransitionStatus("KITCHEN_STAFF", "READY", "DELIVERED", "DINE_IN" as never)).toBe(true);
+  });
+
+  it("still keeps DELIVERY orders for delivery agents: kitchen can't mark them delivered", () => {
+    expect(canRoleTransitionStatus("KITCHEN_STAFF", "READY", "DELIVERED", "DELIVERY" as never)).toBe(false);
+    // unknown type is treated as delivery (the safe default)
+    expect(canRoleTransitionStatus("KITCHEN_STAFF", "READY", "DELIVERED")).toBe(false);
+  });
+
+  it("kitchen still can't skip steps for pickup / dine-in", () => {
+    expect(canRoleTransitionStatus("KITCHEN_STAFF", "PREPARING", "DELIVERED", "DINE_IN" as never)).toBe(false);
+    expect(canRoleTransitionStatus("KITCHEN_STAFF", "CONFIRMED", "DELIVERED", "PICKUP" as never)).toBe(false);
+  });
 });

@@ -29,6 +29,10 @@ const mockTx = {
   },
   instantOrder: {
     create: vi.fn(),
+    findFirst: vi.fn(),
+  },
+  diningTable: {
+    findUnique: vi.fn(),
   },
   instantOrderItem: {
     create: vi.fn(),
@@ -57,22 +61,22 @@ describe("createInstantOrderAction & CreateOrderSchema", () => {
     expect(parsed.branchId).toBe("branch-1");
   });
 
-  it("throws error when branch is inactive", async () => {
+  it("returns BRANCH_CLOSED (not a thrown error) when the branch is inactive", async () => {
     mockTx.branch.findUnique.mockResolvedValueOnce({
       id: "branch-1",
       isActive: false,
     });
 
-    await expect(
-      createInstantOrderAction({
-        branchId: "branch-1",
-        fulfillmentType: FulfillmentType.PICKUP,
-        items: [{ menuItemId: "item-1", quantity: 1, selectedModifiers: [] }],
-      })
-    ).rejects.toThrow("Branch is inactive or does not exist");
+    const res = await createInstantOrderAction({
+      branchId: "branch-1",
+      fulfillmentType: FulfillmentType.PICKUP,
+      items: [{ menuItemId: "item-1", quantity: 1, selectedModifiers: [] }],
+    });
+    expect(res).toMatchObject({ ok: false, code: "BRANCH_CLOSED" });
+    if (!res.ok) expect(res.message).toMatch(/not taking orders/);
   });
 
-  it("throws error when item is unavailable", async () => {
+  it("returns ITEM_UNAVAILABLE naming the dish when an item is unavailable", async () => {
     mockTx.branch.findUnique.mockResolvedValueOnce({
       id: "branch-1",
       isActive: true,
@@ -87,13 +91,13 @@ describe("createInstantOrderAction & CreateOrderSchema", () => {
     ]);
     mockTx.branchMenuItem.findMany.mockResolvedValueOnce([]);
 
-    await expect(
-      createInstantOrderAction({
-        branchId: "branch-1",
-        fulfillmentType: FulfillmentType.PICKUP,
-        items: [{ menuItemId: "item-1", quantity: 1, selectedModifiers: [] }],
-      })
-    ).rejects.toThrow("Menu item item-1 is unavailable");
+    const res = await createInstantOrderAction({
+      branchId: "branch-1",
+      fulfillmentType: FulfillmentType.PICKUP,
+      items: [{ menuItemId: "item-1", quantity: 1, selectedModifiers: [] }],
+    });
+    expect(res).toMatchObject({ ok: false, code: "ITEM_UNAVAILABLE", menuItemIds: ["item-1"] });
+    if (!res.ok) expect(res.message).toContain("Burger");
   });
 
   it("uses authoritative pricing and creates immutable item snapshot", async () => {
@@ -164,6 +168,137 @@ describe("createInstantOrderAction & CreateOrderSchema", () => {
       })
     );
 
-    expect(result.status).toBe("AWAITING_PAYMENT");
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.status).toBe("AWAITING_PAYMENT");
+  });
+  it("refuses an item that was marked sold out today, even if it is already in the customer's cart", async () => {
+    mockTx.branch.findUnique.mockResolvedValueOnce({ id: "branch-1", isActive: true });
+    mockTx.menuItem.findMany.mockResolvedValueOnce([
+      { id: "item-1", title: "Jollof Rice Combo", basePrice: "4000.00", isAvailable: true },
+    ]);
+    mockTx.branchMenuItem.findMany.mockResolvedValueOnce([
+      {
+        branchId: "branch-1",
+        menuItemId: "item-1",
+        isAvailableAtBranch: true,
+        soldOutUntil: new Date(Date.now() + 3600_000),
+        branchPriceOverride: null,
+      },
+    ]);
+
+    const res = await createInstantOrderAction({
+      branchId: "branch-1",
+      fulfillmentType: FulfillmentType.PICKUP,
+      items: [{ menuItemId: "item-1", quantity: 1, selectedModifiers: [] }],
+    });
+    expect(res).toEqual({
+      ok: false,
+      code: "ITEM_SOLD_OUT",
+      message: '"Jollof Rice Combo" is sold out for today.',
+      menuItemIds: ["item-1"],
+    });
+    expect(mockTx.instantOrder.create).not.toHaveBeenCalled();
+  });
+  it("reports EVERY unavailable item at once, not one per attempt", async () => {
+    mockTx.branch.findUnique.mockResolvedValueOnce({ id: "branch-1", isActive: true });
+    mockTx.menuItem.findMany.mockResolvedValueOnce([
+      { id: "a", title: "Egusi", basePrice: "2500.00", isAvailable: true },
+      { id: "b", title: "Suya", basePrice: "3000.00", isAvailable: false },
+      { id: "c", title: "Zobo", basePrice: "800.00", isAvailable: true },
+    ]);
+    mockTx.branchMenuItem.findMany.mockResolvedValueOnce([
+      { branchId: "branch-1", menuItemId: "a", isAvailableAtBranch: true, soldOutUntil: new Date(Date.now() + 3600_000) },
+    ]);
+    const res = await createInstantOrderAction({
+      branchId: "branch-1",
+      fulfillmentType: FulfillmentType.PICKUP,
+      items: ["a", "b", "c"].map((id) => ({ menuItemId: id, quantity: 1, selectedModifiers: [] })),
+    });
+    expect(res).toMatchObject({ ok: false, code: "ITEM_UNAVAILABLE" });
+    if (!res.ok) {
+      expect(res.menuItemIds.sort()).toEqual(["a", "b"]);
+      expect(res.message).toContain("Egusi");
+      expect(res.message).toContain("Suya");
+      expect(res.message).not.toContain("Zobo");
+    }
+    expect(mockTx.instantOrder.create).not.toHaveBeenCalled();
+  });
+
+  it("returns INVALID_ORDER for malformed input instead of leaking a validation stack trace", async () => {
+    const res = await createInstantOrderAction({
+      branchId: "branch-1",
+      fulfillmentType: FulfillmentType.PICKUP,
+      items: [],
+    });
+    expect(res).toMatchObject({ ok: false, code: "INVALID_ORDER" });
+  });
+
+  it("still throws on genuine bugs (so they're logged), rather than disguising them as customer errors", async () => {
+    mockTx.branch.findUnique.mockRejectedValueOnce(new Error("connection reset"));
+    await expect(
+      createInstantOrderAction({
+        branchId: "branch-1",
+        fulfillmentType: FulfillmentType.PICKUP,
+        items: [{ menuItemId: "item-1", quantity: 1, selectedModifiers: [] }],
+      })
+    ).rejects.toThrow("connection reset");
+  });
+  describe("dine-in tables", () => {
+    const base = () => {
+      mockTx.branch.findUnique.mockResolvedValue({ id: "branch-1", isActive: true });
+      mockTx.menuItem.findMany.mockResolvedValue([{ id: "item-1", title: "Jollof", basePrice: "4000.00", isAvailable: true }]);
+      mockTx.branchMenuItem.findMany.mockResolvedValue([]);
+      mockTx.instantOrder.create.mockResolvedValue({ id: "o1", orderNumber: "DF-1", totalAmount: "4000.00", status: "AWAITING_PAYMENT", paymentStatus: "PENDING" });
+      mockTx.instantOrderItem.create.mockResolvedValue({});
+    };
+    const input = (tableId?: string) => ({
+      branchId: "branch-1",
+      fulfillmentType: FulfillmentType.DINE_IN,
+      tableId,
+      items: [{ menuItemId: "item-1", quantity: 1, selectedModifiers: [] }],
+    });
+
+    it("requires a table for dine-in", async () => {
+      base();
+      const res = await createInstantOrderAction(input(undefined));
+      expect(res).toMatchObject({ ok: false, code: "TABLE_REQUIRED" });
+      expect(mockTx.instantOrder.create).not.toHaveBeenCalled();
+    });
+
+    it("rejects a table that isn't available, with the reason, and creates nothing", async () => {
+      base();
+      mockTx.diningTable.findUnique.mockResolvedValue({ id: "t1", label: "Table 7", branchId: "branch-1", isActive: true });
+      mockTx.instantOrder.findFirst.mockResolvedValue({ id: "other-order" });
+      const res = await createInstantOrderAction(input("t1"));
+      expect(res).toMatchObject({ ok: false, code: "TABLE_UNAVAILABLE" });
+      if (!res.ok) expect(res.message).toContain("Table 7");
+      expect(mockTx.instantOrder.create).not.toHaveBeenCalled();
+    });
+
+    it("rejects a table from a different branch", async () => {
+      base();
+      mockTx.diningTable.findUnique.mockResolvedValue({ id: "t1", label: "Table 7", branchId: "OTHER", isActive: true });
+      expect(await createInstantOrderAction(input("t1"))).toMatchObject({ ok: false, code: "TABLE_UNAVAILABLE" });
+    });
+
+    it("takes the table label from the table itself, never from the browser", async () => {
+      base();
+      mockTx.diningTable.findUnique.mockResolvedValue({ id: "t1", label: "Table 7", branchId: "branch-1", isActive: true });
+      mockTx.instantOrder.findFirst.mockResolvedValue(null);
+      const res = await createInstantOrderAction({ ...input("t1"), tableNumber: "Totally Fake" } as never);
+      expect(res.ok).toBe(true);
+      expect(mockTx.instantOrder.create.mock.calls[0][0].data).toMatchObject({ tableId: "t1", tableNumber: "Table 7" });
+    });
+
+    it("pickup and delivery orders never touch the tables", async () => {
+      base();
+      const res = await createInstantOrderAction({
+        branchId: "branch-1",
+        fulfillmentType: FulfillmentType.PICKUP,
+        items: [{ menuItemId: "item-1", quantity: 1, selectedModifiers: [] }],
+      });
+      expect(res.ok).toBe(true);
+      expect(mockTx.diningTable.findUnique).not.toHaveBeenCalled();
+    });
   });
 });

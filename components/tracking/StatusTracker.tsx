@@ -91,8 +91,15 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
           key: "ready",
           label: "Ready",
           icon: "🍽️",
-          title: "Served / Ready",
-          description: "Your order is being served to your table.",
+          title: "Ready to serve",
+          description: "Your order is ready and on its way to your table.",
+        },
+        {
+          key: "delivered",
+          label: "Served",
+          icon: "✨",
+          title: "Served",
+          description: "Your order has been served. Enjoy your meal!",
         },
       ];
     }

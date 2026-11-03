@@ -15,11 +15,11 @@ describe("verifyPaystackPaymentAction", () => {
     process.env.PAYSTACK_SECRET_KEY = "sk_test_mock_secret";
   });
 
-  it("throws error if PAYSTACK_SECRET_KEY is missing", async () => {
+  it("reports UNAVAILABLE if PAYSTACK_SECRET_KEY is missing", async () => {
     delete process.env.PAYSTACK_SECRET_KEY;
-    await expect(verifyPaystackPaymentAction("ref_123")).rejects.toThrow(
-      "Paystack secret key is not configured"
-    );
+    const res = await verifyPaystackPaymentAction("ref_123");
+    // Our misconfiguration must not read to the customer like a declined payment.
+    expect(res).toMatchObject({ success: false, code: "UNAVAILABLE" });
   });
 
   it("successfully verifies payment and updates order", async () => {
@@ -44,6 +44,7 @@ describe("verifyPaystackPaymentAction", () => {
     const result = await verifyPaystackPaymentAction("ref_123");
 
     expect(result.success).toBe(true);
+    if (!result.success) throw new Error("expected success");
     expect(result.orderNumber).toBe("DF-1001");
     expect(mockMarkPaid).toHaveBeenCalledWith({
       orderNumber: "DF-1001",
@@ -52,17 +53,30 @@ describe("verifyPaystackPaymentAction", () => {
     });
   });
 
-  it("throws error if transaction is not successful on Paystack", async () => {
+  it("returns NOT_CONFIRMED when Paystack does not report success", async () => {
     global.fetch = vi.fn().mockResolvedValueOnce({
       ok: true,
-      json: async () => ({
-        status: true,
-        data: { status: "failed" },
-      }),
+      json: async () => ({ status: true, data: { status: "failed" } }),
     } as Response);
 
-    await expect(verifyPaystackPaymentAction("ref_123")).rejects.toThrow(
-      "Payment verification failed or transaction not successful"
-    );
+    const res = await verifyPaystackPaymentAction("ref_123");
+    expect(res).toMatchObject({ success: false, code: "NOT_CONFIRMED" });
+  });
+
+  it("says UNAVAILABLE (never 'failed') when Paystack can't be reached: the customer may well have paid", async () => {
+    global.fetch = vi.fn().mockRejectedValueOnce(new Error("offline"));
+    expect(await verifyPaystackPaymentAction("ref_123")).toMatchObject({ success: false, code: "UNAVAILABLE" });
+
+    global.fetch = vi.fn().mockResolvedValueOnce({ ok: false, status: 502, statusText: "Bad Gateway" } as Response);
+    expect(await verifyPaystackPaymentAction("ref_123")).toMatchObject({ success: false, code: "UNAVAILABLE" });
+  });
+
+  it("returns AMOUNT_MISMATCH when the paid amount differs from the order total", async () => {
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ status: true, data: { status: "success", reference: "r", amount: 100, metadata: { orderNumber: "DF-1" } } }),
+    } as Response);
+    mockMarkPaid.mockRejectedValueOnce(new Error("Paid amount does not match order total"));
+    expect(await verifyPaystackPaymentAction("r")).toMatchObject({ success: false, code: "AMOUNT_MISMATCH" });
   });
 });

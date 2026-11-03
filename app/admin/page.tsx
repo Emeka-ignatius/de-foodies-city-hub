@@ -2,7 +2,9 @@ import React from "react";
 import Link from "next/link";
 import { BranchStatusController } from "../../components/admin/BranchStatusController";
 import { db } from "../../lib/db";
+import { resolveReviewAction } from "../../actions/subscriptions";
 import { getOverviewStats, listOrdersWithIssues } from "../../lib/order-service";
+import { listPaymentsNeedingReview } from "../../lib/subscription-lifecycle";
 
 export const dynamic = "force-dynamic";
 
@@ -17,10 +19,11 @@ function Stat({ label, value, hint }: { label: string; value: string | number; h
 }
 
 export default async function AdminDashboardPage() {
-  const [stats, branches, issues] = await Promise.all([
+  const [stats, branches, issues, reviews] = await Promise.all([
     getOverviewStats(),
     db.branch.findMany({ orderBy: { name: "asc" } }),
     listOrdersWithIssues(),
+    listPaymentsNeedingReview().catch(() => []),
   ]);
 
   return (
@@ -68,6 +71,31 @@ export default async function AdminDashboardPage() {
                 <div className="text-xs text-neutral-500">
                   {i.address} {i.phone ? `· ${i.phone}` : ""} · {new Date(i.at).toLocaleTimeString()}
                 </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {reviews.length > 0 && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-6">
+          <h3 className="text-lg font-extrabold text-amber-400 mb-3">
+            Meal-plan payments needing review ({reviews.length})
+          </h3>
+          <ul className="space-y-4 text-sm">
+            {reviews.map((r) => (
+              <li key={r.id} className="flex items-start justify-between gap-4 text-neutral-300">
+                <div>
+                  <span className="font-bold text-white">{r.customer}</span> · ₦{Number(r.amount).toLocaleString()}
+                  <div className="text-xs text-neutral-500">
+                    {r.note} Ref: {r.reference ?? "n/a"} · {r.email}
+                  </div>
+                </div>
+                <form action={resolveReviewAction.bind(null, r.id)}>
+                  <button type="submit" className="shrink-0 px-3 py-1.5 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-xs font-bold text-white">
+                    Mark resolved
+                  </button>
+                </form>
               </li>
             ))}
           </ul>

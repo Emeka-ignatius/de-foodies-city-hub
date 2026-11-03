@@ -140,4 +140,37 @@ describe("delivery flow", () => {
     });
     expect(mockDb.instantOrder.updateMany).not.toHaveBeenCalled();
   });
+describe("pickup / dine-in completion", () => {
+  beforeEach(() => vi.clearAllMocks());
+  const ready = (type: string) => ({ ...order, status: "READY", paymentStatus: "PAID", fulfillmentType: type });
+
+  it("kitchen can mark a DINE_IN order served (READY -> DELIVERED)", async () => {
+    mockDb.instantOrder.findUnique.mockResolvedValue(ready("DINE_IN"));
+    mockDb.instantOrder.updateMany.mockResolvedValueOnce({ count: 1 });
+    const res = await changeOrderStatus({ orderId: "o1", to: "DELIVERED" as never, role: "KITCHEN_STAFF" as never, userId: "k" });
+    expect(res.status).toBe("DELIVERED");
+  });
+
+  it("kitchen can mark a PICKUP order collected", async () => {
+    mockDb.instantOrder.findUnique.mockResolvedValue(ready("PICKUP"));
+    mockDb.instantOrder.updateMany.mockResolvedValueOnce({ count: 1 });
+    await expect(
+      changeOrderStatus({ orderId: "o1", to: "DELIVERED" as never, role: "KITCHEN_STAFF" as never, userId: "k" })
+    ).resolves.toMatchObject({ status: "DELIVERED" });
+  });
+
+  it("kitchen cannot mark a DELIVERY order delivered", async () => {
+    mockDb.instantOrder.findUnique.mockResolvedValue(ready("DELIVERY"));
+    await expect(
+      changeOrderStatus({ orderId: "o1", to: "DELIVERED" as never, role: "KITCHEN_STAFF" as never, userId: "k" })
+    ).rejects.toThrow("cannot move order");
+  });
+
+  it("a dine-in order can never be sent 'out for delivery'", async () => {
+    mockDb.instantOrder.findUnique.mockResolvedValue(ready("DINE_IN"));
+    await expect(
+      changeOrderStatus({ orderId: "o1", to: "OUT_FOR_DELIVERY" as never, role: "ADMIN" as never, userId: "a" })
+    ).rejects.toThrow("Only delivery orders");
+  });
+});
 });

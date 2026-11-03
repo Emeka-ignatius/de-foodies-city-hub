@@ -18,27 +18,37 @@ export interface FulfillmentData {
   contactPhone?: string;
   // Pickup
   branchId?: string;
-  // Dine-in
-  tableNumber?: string;
+  // Dine-in: the table is picked from the admin's list, never typed
+  tableId?: string;
+}
+
+export interface BranchOption {
+  id: string;
+  name: string;
+}
+
+export interface TableOption {
+  id: string;
+  label: string;
+  seats: number;
+  /** available = free, occupied = in use by someone else, yours = in use by this customer (still selectable) */
+  state: "available" | "occupied" | "yours";
 }
 
 interface Props {
   value: FulfillmentData;
   onChange: (data: FulfillmentData) => void;
   errors: Partial<Record<keyof FulfillmentData, string>>;
+  /** Real, active branches (loaded on the server) */
+  branches: BranchOption[];
+  /** Tables at the chosen branch; null while loading */
+  tables: TableOption[] | null;
 }
 
 const TABS: { id: FulfillmentType; label: string }[] = [
   { id: "DELIVERY", label: "Delivery" },
   { id: "PICKUP", label: "Pickup" },
   { id: "DINE_IN", label: "Dine-in" },
-];
-
-// Dummy branch list — in production this comes from a server action
-const BRANCHES = [
-  { id: "br_1", name: "De-Foodies City Hub — Downtown" },
-  { id: "br_2", name: "De-Foodies City Hub — Lekki" },
-  { id: "br_3", name: "De-Foodies City Hub — Ikeja" },
 ];
 
 function FieldWrapper({
@@ -123,6 +133,8 @@ export const FulfillmentSelector: React.FC<Props> = ({
   value,
   onChange,
   errors,
+  branches,
+  tables,
 }) => {
   const setType = (type: FulfillmentType) =>
     onChange({ ...value, type });
@@ -227,9 +239,9 @@ export const FulfillmentSelector: React.FC<Props> = ({
       )}
 
       {/* ── Pickup fields ── */}
-      {value.type === "PICKUP" && (
+      {(value.type === "PICKUP" || value.type === "DINE_IN") && (
         <div>
-          <FieldWrapper label="Pick-up Branch" error={errors.branchId}>
+          <FieldWrapper label={value.type === "PICKUP" ? "Pick-up Branch" : "Branch"} error={errors.branchId}>
             <div
               className="relative rounded-xl"
               style={{
@@ -246,7 +258,7 @@ export const FulfillmentSelector: React.FC<Props> = ({
                 <option value="" disabled>
                   Select a branch…
                 </option>
-                {BRANCHES.map((b) => (
+                {branches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
                   </option>
@@ -273,16 +285,50 @@ export const FulfillmentSelector: React.FC<Props> = ({
         </div>
       )}
 
-      {/* ── Dine-in fields ── */}
+      {/* ── Dine-in: pick from the tables this branch has set up ── */}
       {value.type === "DINE_IN" && (
-        <FieldWrapper label="Table Number" error={errors.tableNumber}>
-          <InputField
-            placeholder="e.g. Table 7"
-            value={value.tableNumber ?? ""}
-            onChange={(v) => set("tableNumber", v)}
-            hasError={!!errors.tableNumber}
-          />
-        </FieldWrapper>
+        <div className="mt-4">
+          <FieldWrapper label="Choose your table" error={errors.tableId}>
+            {tables === null ? (
+              <p className="text-sm" style={{ color: "var(--brand-secondary-text)" }}>
+                Loading tables…
+              </p>
+            ) : tables.length === 0 ? (
+              <p className="text-sm" style={{ color: "var(--brand-secondary-text)" }}>
+                Dine-in isn&apos;t set up at this branch yet. Try pickup or delivery instead.
+              </p>
+            ) : (
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2" role="radiogroup" aria-label="Tables">
+                {tables.map((t) => {
+                  const selected = value.tableId === t.id;
+                  const taken = t.state === "occupied";
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      disabled={taken}
+                      onClick={() => onChange({ ...value, tableId: t.id })}
+                      className="rounded-xl px-2 py-3 text-center transition-all disabled:cursor-not-allowed"
+                      style={{
+                        background: selected ? "var(--brand-primary)" : "var(--brand-surface-high)",
+                        color: selected ? "var(--brand-on-primary)" : "var(--brand-on-surface)",
+                        border: `1px solid ${selected ? "var(--brand-primary)" : "var(--brand-outline-variant)"}`,
+                        opacity: taken ? 0.4 : 1,
+                      }}
+                    >
+                      <span className="block text-sm font-bold">{t.label}</span>
+                      <span className="block text-[10px] font-semibold" style={{ opacity: 0.8 }}>
+                        {taken ? "In use" : t.state === "yours" ? "Your table" : `${t.seats} seat${t.seats === 1 ? "" : "s"}`}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </FieldWrapper>
+        </div>
       )}
     </div>
   );
