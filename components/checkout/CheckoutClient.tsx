@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCart } from "@/lib/cart-store";
@@ -8,30 +8,64 @@ import { CheckoutOrderSummary } from "./CheckoutOrderSummary";
 import {
   FulfillmentSelector,
   FulfillmentData,
+  type BranchOption,
+  type TableOption,
 } from "./FulfillmentSelector";
 import { PaymentPanel } from "./PaymentPanel";
-import { PaymentFailedBanner } from "./PaymentFailedBanner";
+import { PaymentFailedBanner, type CheckoutNoticeData } from "./PaymentFailedBanner";
 import { openPaystackModal } from "@/lib/paystack";
 import { createInstantOrderAction, verifyPaystackPaymentAction } from "@/actions/orders";
+import { getAvailableTablesAction } from "@/actions/tables";
 
-export const CheckoutClient: React.FC<{ userEmail?: string | null; paystackPublicKey?: string }> = ({ userEmail, paystackPublicKey }) => {
+export const CheckoutClient: React.FC<{
+  userEmail?: string | null;
+  paystackPublicKey?: string;
+  branches: BranchOption[];
+}> = ({ userEmail, paystackPublicKey, branches }) => {
   const router = useRouter();
-  const { items, subtotal, clearCart } = useCart();
+  const { items, subtotal, clearCart, removeItem, markUnavailable } = useCart();
 
   const [fulfillment, setFulfillment] = useState<FulfillmentData>({
     type: "DELIVERY",
     address: "",
     aptFloor: "",
     contactPhone: "",
-    branchId: "br_1",
-    tableNumber: "",
+    branchId: branches[0]?.id ?? "",
+    tableId: "",
   });
+  const [tables, setTables] = useState<TableOption[] | null>(null);
 
   const [errors, setErrors] = useState<Partial<Record<keyof FulfillmentData, string>>>({});
   const [isProcessing, setIsProcessing] = useState(false);
-  const [paymentFailed, setPaymentFailed] = useState(false);
+  const [notice, setNotice] = useState<(CheckoutNoticeData & { action?: "retry" | "removeUnavailable" }) | null>(null);
   const [orderSuccess, setOrderSuccess] = useState(false);
   const [orderId, setOrderId] = useState<string | null>(null);
+
+  // Dine-in: show this branch's tables and keep them fresh (another party may sit down while you browse).
+  const dineInBranch = fulfillment.type === "DINE_IN" ? fulfillment.branchId : "";
+  const refreshTables = useCallback(async () => {
+    if (!dineInBranch) return;
+    try {
+      const list = await getAvailableTablesAction(dineInBranch);
+      setTables(list);
+      // A table that has just been taken can no longer stay selected.
+      setFulfillment((f) => (f.tableId && list.find((t) => t.id === f.tableId)?.state === "occupied" ? { ...f, tableId: "" } : f));
+    } catch {
+      // keep what we have; the server re-checks the table when the order is placed anyway
+    }
+  }, [dineInBranch]);
+
+  useEffect(() => {
+    if (!dineInBranch) return;
+    setTables(null);
+    refreshTables();
+    const timer = setInterval(refreshTables, 20_000);
+    return () => clearInterval(timer);
+  }, [dineInBranch, refreshTables]);
+
+  // Anything the kitchen can no longer make must come out of the cart before paying.
+  const unavailableItems = items.filter((i) => !i.isAvailable);
+  const hasUnavailable = unavailableItems.length > 0;
 
   // Delivery fee logic: Flat ₦1,500 for delivery, ₦0 for Pickup/Dine-in
   const deliveryFee = fulfillment.type === "DELIVERY" ? 1500 : 0;
@@ -54,8 +88,11 @@ export const CheckoutClient: React.FC<{ userEmail?: string | null; paystackPubli
         newErrors.branchId = "Please select a pick-up branch";
       }
     } else if (fulfillment.type === "DINE_IN") {
-      if (!fulfillment.tableNumber?.trim()) {
-        newErrors.tableNumber = "Please enter your table number";
+      if (!fulfillment.branchId) {
+        newErrors.branchId = "Please select a branch";
+      }
+      if (!fulfillment.tableId) {
+        newErrors.tableId = "Please choose your table";
       }
     }
 
@@ -64,18 +101,29 @@ export const CheckoutClient: React.FC<{ userEmail?: string | null; paystackPubli
   }, [fulfillment]);
 
   const handlePay = async () => {
-    setPaymentFailed(false);
+    setNotice(null);
+    if (hasUnavailable) {
+      setNotice({
+        kind: "warning",
+        title: "Some items are no longer available",
+        message: `${unavailableItems.map((i) => i.title).join(", ")} can't be ordered right now. Remove ${unavailableItems.length > 1 ? "them" : "it"} from your cart to continue.`,
+        actionLabel: "Remove unavailable items",
+        action: "removeUnavailable",
+      });
+      return;
+    }
     if (!validate()) return;
 
     setIsProcessing(true);
 
+    // Step 1: create the order. Nothing has been charged at this point, so any failure here must say so.
+    let created: Extract<Awaited<ReturnType<typeof createInstantOrderAction>>, { ok: true }>;
     try {
-      // 1. Create InstantOrder in database with initial status AWAITING_PAYMENT
-      const orderInput = {
-        branchId: fulfillment.branchId || "br_1",
+      const result = await createInstantOrderAction({
+        branchId: fulfillment.branchId || branches[0]?.id || "",
         fulfillmentType: fulfillment.type,
         deliveryAddress: fulfillment.address || undefined,
-        tableNumber: fulfillment.tableNumber || undefined,
+        tableId: fulfillment.type === "DINE_IN" ? fulfillment.tableId || undefined : undefined,
         guestEmail: userEmail || "customer@defoodiescity.com",
         guestPhone: fulfillment.contactPhone || undefined,
         items: items.map((item) => ({
@@ -86,56 +134,121 @@ export const CheckoutClient: React.FC<{ userEmail?: string | null; paystackPubli
             priceDelta: String(m.priceDelta),
           })),
         })),
-      };
+      });
 
-      const createdOrder = await createInstantOrderAction(orderInput);
-      // Server-authoritative amount (items re-priced from DB + delivery fee + tax)
-      const totalInKobo = createdOrder.payable.totalKobo;
+      if (!result.ok) {
+        setIsProcessing(false);
+        if (result.code === "BRANCH_CLOSED") {
+          setNotice({ kind: "warning", title: "We're not taking orders right now", message: result.message, actionLabel: "Try again", action: "retry" });
+        } else if (result.code === "TABLE_UNAVAILABLE" || result.code === "TABLE_REQUIRED") {
+          // Someone else got there first (or none was chosen): refresh the list so they can pick another.
+          setFulfillment((f) => ({ ...f, tableId: "" }));
+          refreshTables();
+          setNotice({ kind: "warning", title: result.code === "TABLE_REQUIRED" ? "Choose your table" : "Table no longer available", message: `${result.message} You haven't been charged.` });
+        } else if (result.code === "INVALID_ORDER") {
+          setNotice({ kind: "error", title: "Check your order details", message: result.message });
+        } else {
+          // Sold out / unavailable / removed: flag exactly those items in the cart and offer the fix.
+          result.menuItemIds.forEach((id) => markUnavailable(id));
+          setNotice({
+            kind: "warning",
+            title: result.code === "ITEM_SOLD_OUT" && result.menuItemIds.length === 1 ? "Sold out for today" : "Some items are no longer available",
+            message: `${result.message} Remove ${result.menuItemIds.length > 1 ? "them" : "it"} from your cart to continue. You haven't been charged.`,
+            actionLabel: "Remove unavailable items",
+            action: "removeUnavailable",
+          });
+        }
+        return;
+      }
+      created = result;
+    } catch (err) {
+      console.error("Order initialization failed:", err);
+      setIsProcessing(false);
+      setNotice({
+        kind: "error",
+        title: "We couldn't start your order",
+        message: "Something went wrong on our side before any payment was taken. Please try again.",
+        actionLabel: "Try again",
+        action: "retry",
+      });
+      return;
+    }
 
-      const pKey = paystackPublicKey || process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY || "";
+    // Step 2: take payment.
+    const pKey = paystackPublicKey || process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY || "";
+    let settled = false; // Paystack can fire onClose after onSuccess; a successful payment must never look cancelled
 
-      // 2. Open Paystack Inline Checkout popup modal
+    try {
       await openPaystackModal({
         key: pKey,
         email: userEmail || "customer@defoodiescity.com",
-        amount: totalInKobo,
-        ref: createdOrder.orderNumber,
-        metadata: {
-          orderId: createdOrder.orderId,
-          orderNumber: createdOrder.orderNumber,
-        },
+        amount: created.payable.totalKobo,
+        ref: created.orderNumber,
+        metadata: { orderId: created.orderId, orderNumber: created.orderNumber },
         onSuccess: async (reference) => {
+          settled = true;
+          // Step 3: confirm with Paystack. The customer has very likely been charged by now, so tell the truth.
+          const orderLink = { linkHref: `/orders?o=${encodeURIComponent(created.orderNumber)}`, linkLabel: "Check this order's status" };
           try {
-            // 3. Verify payment server-side via Paystack API
-            await verifyPaystackPaymentAction(reference);
-
-            setOrderId(createdOrder.orderNumber);
+            const verified = await verifyPaystackPaymentAction(reference);
+            if (!verified.success) {
+              setNotice({
+                kind: "warning",
+                title: "We couldn't confirm your payment yet",
+                message: `${verified.message} If money left your account, please don't pay again: it usually confirms within a minute. If it doesn't, contact us with reference ${reference}.`,
+                ...orderLink,
+              });
+              return;
+            }
+            setOrderId(created.orderNumber);
             setOrderSuccess(true);
-
-            router.push(`/orders?o=${encodeURIComponent(createdOrder.orderNumber)}`);
+            router.push(`/orders?o=${encodeURIComponent(created.orderNumber)}`);
             clearCart();
           } catch (err) {
             console.error("Paystack verification error:", err);
-            setPaymentFailed(true);
+            setNotice({
+              kind: "warning",
+              title: "We couldn't confirm your payment yet",
+              message: `Something went wrong while confirming. If money left your account, please don't pay again: it usually confirms within a minute. If it doesn't, contact us with reference ${reference}.`,
+              ...orderLink,
+            });
           } finally {
             setIsProcessing(false);
           }
         },
         onClose: () => {
+          if (settled) return;
           setIsProcessing(false);
-          setPaymentFailed(true);
+          setNotice({
+            kind: "warning",
+            title: "Payment not completed",
+            message: "The payment window was closed before the payment finished. Your items are saved, so you can try again.",
+            actionLabel: "Retry payment",
+            action: "retry",
+          });
         },
       });
     } catch (err) {
-      console.error("Order initialization failed:", err);
+      console.error("Could not open payment window:", err);
       setIsProcessing(false);
-      setPaymentFailed(true);
+      setNotice({
+        kind: "error",
+        title: "Couldn't open the payment window",
+        message: "Check your connection and try again. Nothing has been charged.",
+        actionLabel: "Try again",
+        action: "retry",
+      });
     }
   };
 
-  const handleRetryPayment = () => {
-    setPaymentFailed(false);
-    handlePay();
+  const handleNoticeAction = () => {
+    const action = notice?.action;
+    setNotice(null);
+    if (action === "removeUnavailable") {
+      items.filter((i) => !i.isAvailable).forEach((i) => removeItem(i.cartLineId));
+    } else if (action === "retry") {
+      handlePay();
+    }
   };
 
   // If cart is empty and order hasn't just succeeded, show empty checkout state
@@ -335,10 +448,7 @@ export const CheckoutClient: React.FC<{ userEmail?: string | null; paystackPubli
       </div>
 
       {/* Payment failure alert banner per spec */}
-      <PaymentFailedBanner
-        show={paymentFailed}
-        onRetry={handleRetryPayment}
-      />
+      <PaymentFailedBanner notice={notice} onAction={handleNoticeAction} onDismiss={() => setNotice(null)} />
 
       {/* Two-column layout on Desktop, stacked on Mobile */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -351,8 +461,13 @@ export const CheckoutClient: React.FC<{ userEmail?: string | null; paystackPubli
         <div className="lg:col-span-5 space-y-6">
           <FulfillmentSelector
             value={fulfillment}
+            branches={branches}
+            tables={tables}
             onChange={(newFulfillment) => {
-              setFulfillment(newFulfillment);
+              // Tables belong to a branch: switching branch drops the old selection.
+              setFulfillment(
+                newFulfillment.branchId !== fulfillment.branchId ? { ...newFulfillment, tableId: "" } : newFulfillment
+              );
               // Clear error when user changes field
               setErrors({});
             }}

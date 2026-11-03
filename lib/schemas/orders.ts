@@ -5,7 +5,8 @@ export const CreateOrderSchema = z.object({
   branchId: z.string().min(1),
   fulfillmentType: z.nativeEnum(FulfillmentType),
   deliveryAddress: z.string().optional(),
-  tableNumber: z.string().optional(),
+  /** Dine-in: the DiningTable the customer picked (the label is read from the table, never from the client) */
+  tableId: z.string().optional(),
   guestName: z.string().optional(),
   guestEmail: z.string().email().optional(),
   guestPhone: z.string().optional(),

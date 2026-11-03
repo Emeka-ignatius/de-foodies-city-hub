@@ -9,6 +9,7 @@ import {
   skipNextDeliveryAction,
   updateSubscriptionDishesAction,
 } from "@/actions/subscriptions";
+import { unwrap } from "@/lib/action-result";
 
 interface View {
   id: string;
@@ -62,9 +63,11 @@ export const ManageSubscription: React.FC<{ view: View }> = ({ view }) => {
     });
   const saveDishes = () =>
     run(async () => {
-      await updateSubscriptionDishesAction(
-        view.id,
-        Object.entries(qty).map(([menuItemId, quantity]) => ({ menuItemId, quantity }))
+      unwrap(
+        await updateSubscriptionDishesAction(
+          view.id,
+          Object.entries(qty).map(([menuItemId, quantity]) => ({ menuItemId, quantity }))
+        )
       );
       return "Dishes updated.";
     });
@@ -106,7 +109,7 @@ export const ManageSubscription: React.FC<{ view: View }> = ({ view }) => {
       {paused && (
         <div className="rounded-2xl p-4 flex items-center justify-between gap-4" style={{ background: "rgba(204,196,96,0.12)", border: "1px solid rgba(204,196,96,0.4)" }}>
           <p className="text-sm font-semibold" style={{ color: "#CCC460" }}>Your plan is paused. Resume anytime.</p>
-          <button type="button" disabled={busy} onClick={() => run(async () => { const r = await resumeSubscriptionAction(view.id); return `Resumed. Next delivery: ${day(r.nextDeliveryDate)}.`; })} className="h-10 px-4 rounded-xl text-sm font-bold disabled:opacity-50" style={{ background: "#CCC460", color: "#121212" }}>
+          <button type="button" disabled={busy} onClick={() => run(async () => { const r = unwrap(await resumeSubscriptionAction(view.id)); return `Resumed. Next delivery: ${day(r.nextDeliveryDate)}.`; })} className="h-10 px-4 rounded-xl text-sm font-bold disabled:opacity-50" style={{ background: "#CCC460", color: "#121212" }}>
             Resume
           </button>
         </div>
@@ -183,7 +186,7 @@ export const ManageSubscription: React.FC<{ view: View }> = ({ view }) => {
           <button
             type="button"
             disabled={busy}
-            onClick={() => run(async () => { const r = await skipNextDeliveryAction(view.id); return `Delivery on ${day(r.skippedDate)} skipped. Your following delivery is unaffected.`; })}
+            onClick={() => run(async () => { const r = unwrap(await skipNextDeliveryAction(view.id)); return `Delivery on ${day(r.skippedDate)} skipped. Your following delivery is unaffected.`; })}
             className="h-14 rounded-2xl font-bold text-sm disabled:opacity-50"
             style={{ background: "var(--brand-primary)", color: "var(--brand-on-primary)" }}
           >
@@ -192,7 +195,7 @@ export const ManageSubscription: React.FC<{ view: View }> = ({ view }) => {
           <button
             type="button"
             disabled={busy}
-            onClick={() => run(async () => { await pauseSubscriptionAction(view.id); return "Plan paused."; })}
+            onClick={() => run(async () => { unwrap(await pauseSubscriptionAction(view.id)); return "Plan paused."; })}
             className="h-14 rounded-2xl font-bold text-sm disabled:opacity-50"
             style={{ background: "var(--brand-surface-high)", ...strong, border: "1px solid var(--glass-border)" }}
           >
@@ -226,7 +229,7 @@ export const ManageSubscription: React.FC<{ view: View }> = ({ view }) => {
           <div className="space-y-2">
             <p className="text-sm" style={muted}>Cancel your plan? Deliveries already paid for will still arrive.</p>
             <div className="flex justify-center gap-4">
-              <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await cancelSubscriptionAction(view.id); setCancelled(true); } catch (e) { setError(e instanceof Error ? e.message : "Could not cancel"); setBusy(false); } }} className="text-sm font-bold underline" style={{ color: "#f87171" }}>
+              <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { unwrap(await cancelSubscriptionAction(view.id)); setCancelled(true); } catch (e) { setError(e instanceof Error ? e.message : "Could not cancel"); setBusy(false); } }} className="text-sm font-bold underline" style={{ color: "#f87171" }}>
                 Yes, cancel my plan
               </button>
               <button type="button" onClick={() => setConfirmCancel(false)} className="text-sm font-bold" style={muted}>Keep my plan</button>

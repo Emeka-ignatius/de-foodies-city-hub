@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { UserFacingError } from "./action-result";
 import { sendSubscriptionConfirmedEmail } from "./mail";
 import { computePlanPrice, nextDeliveryDate } from "./meal-plan-pricing";
 
@@ -22,8 +23,8 @@ export async function createPendingSubscription(input: StartSubscriptionInput) {
     db.mealPlanSettings.findUnique({ where: { id: "default" } }),
     db.branch.findFirst({ where: { isActive: true } }),
   ]);
-  if (!tier?.isPublished || !freq?.isPublished) throw new Error("That plan is no longer available");
-  if (!branch) throw new Error("No branch is currently accepting orders");
+  if (!tier?.isPublished || !freq?.isPublished) throw new UserFacingError("That plan is no longer available");
+  if (!branch) throw new UserFacingError("No branch is currently accepting orders");
 
   const settings = {
     deliveryFee: Number(settingsRow?.deliveryFee ?? 0),
@@ -95,9 +96,9 @@ export async function activateFromPayment(opts: {
   email?: string;
 }) {
   const cycle = await db.subscriptionCycle.findUnique({ where: { id: opts.cycleId } });
-  if (!cycle) throw new Error("Subscription payment does not match any plan");
+  if (!cycle) throw new UserFacingError("We couldn't match this payment to a meal plan. Please contact us with your payment reference.");
   if (Math.round(Number(cycle.amount) * 100) !== opts.paidKobo) {
-    throw new Error("Paid amount does not match plan total");
+    throw new UserFacingError("Paid amount does not match plan total");
   }
 
   const reusable = opts.authorization?.reusable && opts.authorization.channel === "card";
@@ -155,15 +156,15 @@ export async function activateFromPayment(opts: {
  */
 export async function validateDishSelection(items: { menuItemId: string; quantity: number }[], mealsPerDelivery: number) {
   const ids = items.map((i) => i.menuItemId);
-  if (new Set(ids).size !== ids.length) throw new Error("Duplicate dishes in selection");
-  if (items.some((i) => !Number.isInteger(i.quantity) || i.quantity < 1)) throw new Error("Invalid quantity");
+  if (new Set(ids).size !== ids.length) throw new UserFacingError("Duplicate dishes in selection");
+  if (items.some((i) => !Number.isInteger(i.quantity) || i.quantity < 1)) throw new UserFacingError("Invalid quantity");
   const picked = items.reduce((n, i) => n + i.quantity, 0);
   if (picked !== mealsPerDelivery) {
-    throw new Error(`Choose exactly ${mealsPerDelivery} meals (you chose ${picked})`);
+    throw new UserFacingError(`Choose exactly ${mealsPerDelivery} meals (you chose ${picked})`);
   }
   const allowed = await db.mealPrepMenuItem.findMany({
     where: { menuItemId: { in: ids }, menuItem: { isAvailable: true } },
     select: { menuItemId: true },
   });
-  if (allowed.length !== ids.length) throw new Error("One or more dishes are not available for meal plans");
+  if (allowed.length !== ids.length) throw new UserFacingError("One or more dishes are not available for meal plans");
 }

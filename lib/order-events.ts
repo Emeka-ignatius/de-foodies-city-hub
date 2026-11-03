@@ -9,6 +9,8 @@ export interface OrderEvent {
   totalAmount: string;
   itemsCount: number;
   createdAt: string;
+  fulfillmentType?: string;
+  tableNumber?: string | null;
 }
 
 // Single in-process bus shared across route handlers (survives dev HMR).

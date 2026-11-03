@@ -11,12 +11,20 @@ export interface KitchenOrderFeedItem {
   totalAmount: string;
   createdAt: string;
   itemsCount: number;
+  fulfillmentType?: "DELIVERY" | "PICKUP" | "DINE_IN";
+  tableNumber?: string | null;
 }
 
-const NEXT_STATUS: Partial<Record<KitchenOrderFeedItem["status"], KitchenOrderFeedItem["status"]>> = {
-  CONFIRMED: "PREPARING",
-  PREPARING: "READY",
-};
+/** The one step this screen can take for an order, if any. Delivery orders hand over to the delivery agent at READY. */
+function nextStep(o: KitchenOrderFeedItem): { to: KitchenOrderFeedItem["status"]; label: string } | null {
+  if (o.status === "CONFIRMED") return { to: "PREPARING", label: "Mark Preparing →" };
+  if (o.status === "PREPARING") return { to: "READY", label: "Mark Ready →" };
+  if (o.status === "READY" && o.fulfillmentType === "DINE_IN") return { to: "DELIVERED", label: "Mark Served ✓" };
+  if (o.status === "READY" && o.fulfillmentType === "PICKUP") return { to: "DELIVERED", label: "Mark Collected ✓" };
+  return null;
+}
+
+const WHERE: Record<string, string> = { DELIVERY: "Delivery", PICKUP: "Pickup", DINE_IN: "Dine-in" };
 
 const VISIBLE = new Set(["CONFIRMED", "PREPARING", "READY", "OUT_FOR_DELIVERY"]);
 
@@ -47,6 +55,8 @@ export const KitchenLiveFeed: React.FC<{ initialOrders?: KitchenOrderFeedItem[] 
             totalAmount: data.totalAmount,
             createdAt: data.createdAt,
             itemsCount: data.itemsCount,
+            fulfillmentType: data.fulfillmentType,
+            tableNumber: data.tableNumber,
           };
           // keep oldest-first ordering for a FIFO kitchen queue
           return [...rest, item].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
@@ -62,8 +72,9 @@ export const KitchenLiveFeed: React.FC<{ initialOrders?: KitchenOrderFeedItem[] 
   }, []);
 
   const advanceOrderStatus = async (ord: KitchenOrderFeedItem) => {
-    const to = NEXT_STATUS[ord.status];
-    if (!to) return;
+    const step = nextStep(ord);
+    if (!step) return;
+    const to = step.to;
     setBusyId(ord.id);
     setError(null);
     try {
@@ -127,6 +138,15 @@ export const KitchenLiveFeed: React.FC<{ initialOrders?: KitchenOrderFeedItem[] 
                 </span>
               </div>
 
+              {ord.fulfillmentType && (
+                <p className="mb-2">
+                  <span className="inline-block px-2.5 py-1 rounded-lg bg-neutral-800 text-xs font-extrabold text-white">
+                    {WHERE[ord.fulfillmentType]}
+                    {ord.fulfillmentType === "DINE_IN" && ord.tableNumber ? ` · ${ord.tableNumber}` : ""}
+                  </span>
+                </p>
+              )}
+
               <div className="text-sm text-neutral-300 space-y-1">
                 <p>
                   Items: <span className="font-bold text-white">{ord.itemsCount} dishes</span>
@@ -138,18 +158,18 @@ export const KitchenLiveFeed: React.FC<{ initialOrders?: KitchenOrderFeedItem[] 
               </div>
             </div>
 
-            {NEXT_STATUS[ord.status] && (
+            {nextStep(ord) && (
               <button
                 type="button"
                 disabled={busyId === ord.id}
                 onClick={() => advanceOrderStatus(ord)}
                 className="mt-5 w-full py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 disabled:opacity-50 text-white font-bold text-xs uppercase tracking-wider transition-colors border border-neutral-700"
               >
-                {ord.status === "CONFIRMED" ? "Mark Preparing →" : "Mark Ready →"}
+                {nextStep(ord)!.label}
               </button>
             )}
-            {ord.status === "READY" && (
-              <p className="mt-5 text-xs text-neutral-500 text-center">Waiting for pickup / delivery agent</p>
+            {ord.status === "READY" && (!ord.fulfillmentType || ord.fulfillmentType === "DELIVERY") && (
+              <p className="mt-5 text-xs text-neutral-500 text-center">Waiting for the delivery agent</p>
             )}
           </div>
         ))}

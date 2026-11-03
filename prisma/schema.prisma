@@ -87,6 +87,21 @@ model Branch {
   updatedAt DateTime         @updatedAt
   menuItems BranchMenuItem[]
   orders    InstantOrder[]
+  tables    DiningTable[]
+}
+
+/// A physical table at a branch. Admins define these; dine-in customers pick from what is free.
+model DiningTable {
+  id        String         @id @default(cuid())
+  branchId  String
+  label     String
+  seats     Int            @default(2)
+  isActive  Boolean        @default(true)
+  sortOrder Int            @default(0)
+  branch    Branch         @relation(fields: [branchId], references: [id])
+  orders    InstantOrder[]
+
+  @@unique([branchId, label])
 }
 
 model Category {
@@ -123,6 +138,8 @@ model BranchMenuItem {
   branchId            String
   menuItemId          String
   isAvailableAtBranch Boolean  @default(true)
+  /// "Mark Sold Out Today": item is unavailable until this moment (end of the business day), then returns on its own
+  soldOutUntil        DateTime?
   /// Falls back to MenuItem.basePrice when null
   branchPriceOverride Decimal? @db.Decimal(10, 2)
   branch              Branch   @relation(fields: [branchId], references: [id])
@@ -166,7 +183,10 @@ model InstantOrder {
   branchId         String
   fulfillmentType  FulfillmentType
   deliveryAddress  String?
+  /// Snapshot of the table's label at order time (stays correct if the table is renamed or removed later)
   tableNumber      String?
+  tableId          String?
+  table            DiningTable?         @relation(fields: [tableId], references: [id])
   paymentStatus    PaymentStatus        @default(PENDING)
   status           FulfillmentStatus    @default(AWAITING_PAYMENT)
   totalAmount      Decimal              @db.Decimal(10, 2)

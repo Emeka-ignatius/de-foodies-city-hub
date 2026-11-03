@@ -7,6 +7,7 @@ import type { PublicMealPlan } from "@/lib/meal-plan-service";
 import { computePlanPrice } from "@/lib/meal-plan-pricing";
 import { openPaystackModal } from "@/lib/paystack";
 import { startSubscriptionAction, verifySubscriptionPaymentAction } from "@/actions/subscriptions";
+import { unwrap } from "@/lib/action-result";
 
 const naira = (n: number) => `₦${n.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
 const DRAFT_KEY = "df_mealprep_draft";
@@ -120,13 +121,13 @@ export const MealPrepBuilder: React.FC<Props> = ({ plan, userEmail, paystackPubl
 
     setBusy(true);
     try {
-      const created = await startSubscriptionAction({
+      const created = unwrap(await startSubscriptionAction({
         tierId: tier.id,
         frequencyId: freq.id,
         items: Object.entries(qty).map(([menuItemId, quantity]) => ({ menuItemId, quantity })),
         deliveryAddress: address,
         contactPhone: phone,
-      });
+      }));
 
       await openPaystackModal({
         key: paystackPublicKey || "",
@@ -137,7 +138,7 @@ export const MealPrepBuilder: React.FC<Props> = ({ plan, userEmail, paystackPubl
         metadata: { cycleId: created.cycleId, subscriptionId: created.subscriptionId },
         onSuccess: async (reference) => {
           try {
-            await verifySubscriptionPaymentAction(reference);
+            unwrap(await verifySubscriptionPaymentAction(reference));
             setFirstDelivery(created.deliveryDate);
             setStep("done");
           } catch (e) {

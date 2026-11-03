@@ -2,11 +2,41 @@
 
 import { Prisma, PaymentStatus, FulfillmentStatus } from "@prisma/client";
 import { db } from "../lib/db";
+import { isSoldOut } from "../lib/branch-availability";
+import { assertTableOrderable } from "../lib/tables-service";
 import { calculateOrderTotal, computePayable } from "../lib/pricing";
 import { markOrderPaid } from "../lib/order-service";
 import { CreateOrderSchema, CreateOrderInput } from "../lib/schemas/orders";
+import { OrderRuleError, type OrderFailure, type PaymentFailure } from "../lib/order-errors";
 
-export async function createInstantOrderAction(input: CreateOrderInput) {
+export type CreateOrderResult =
+  | ({ ok: true } & Awaited<ReturnType<typeof createInstantOrderOrThrow>>)
+  | OrderFailure;
+
+/**
+ * Creates the order, or tells the customer exactly why not. Rule failures (sold out, branch closed…) come back
+ * as `{ ok: false, code, message, menuItemIds }` because a thrown message would be hidden in production.
+ */
+export async function createInstantOrderAction(input: CreateOrderInput): Promise<CreateOrderResult> {
+  try {
+    return { ok: true, ...(await createInstantOrderOrThrow(input)) };
+  } catch (err) {
+    if (err instanceof OrderRuleError) {
+      return { ok: false, code: err.code, message: err.message, menuItemIds: err.menuItemIds };
+    }
+    if (err instanceof Error && err.name === "ZodError") {
+      return {
+        ok: false,
+        code: "INVALID_ORDER",
+        message: "Some of your order details are missing or invalid. Please check them and try again.",
+        menuItemIds: [],
+      };
+    }
+    throw err; // a real bug: logged by Next, and the customer gets a generic "something went wrong"
+  }
+}
+
+async function createInstantOrderOrThrow(input: CreateOrderInput) {
 
   const validated = CreateOrderSchema.parse(input);
 
@@ -35,12 +65,8 @@ export async function createInstantOrderAction(input: CreateOrderInput) {
       }
     }
 
-    if (!branch) {
-      throw new Error("Branch is inactive or does not exist");
-    }
-
-    if (!branch.isActive) {
-      throw new Error("Branch is inactive or does not exist");
+    if (!branch || !branch.isActive) {
+      throw new OrderRuleError("BRANCH_CLOSED", "We're not taking orders right now. Please try again shortly.");
     }
 
     const effectiveBranchId = branch.id;
@@ -63,23 +89,29 @@ export async function createInstantOrderAction(input: CreateOrderInput) {
 
     const pricingInput = [];
     const resolvedMenuItems: Record<string, any> = {};
+    const problems: { code: "ITEM_SOLD_OUT" | "ITEM_UNAVAILABLE" | "ITEM_NOT_FOUND"; id: string; title: string }[] = [];
 
     for (const cartItem of validated.items) {
       const liveItem = menuItems.find((m: any) => m.id === cartItem.menuItemId);
       if (!liveItem) {
-        throw new Error(`Menu item ${cartItem.menuItemId} does not exist`);
+        problems.push({ code: "ITEM_NOT_FOUND", id: cartItem.menuItemId, title: "An item in your cart" });
+        continue;
       }
-
       if (!liveItem.isAvailable) {
-        throw new Error(`Menu item ${liveItem.id} is unavailable`);
+        problems.push({ code: "ITEM_UNAVAILABLE", id: liveItem.id, title: liveItem.title });
+        continue;
       }
-
 
       resolvedMenuItems[cartItem.menuItemId] = liveItem;
 
       const branchItem = branchMenuItems.find((b: any) => b.menuItemId === cartItem.menuItemId);
+      if (branchItem && isSoldOut(branchItem.soldOutUntil)) {
+        problems.push({ code: "ITEM_SOLD_OUT", id: liveItem.id, title: liveItem.title });
+        continue;
+      }
       if (branchItem && !branchItem.isAvailableAtBranch) {
-        throw new Error(`Menu item "${liveItem.title}" is unavailable at this branch.`);
+        problems.push({ code: "ITEM_UNAVAILABLE", id: liveItem.id, title: liveItem.title });
+        continue;
       }
 
       const authoritativeBasePrice = branchItem?.branchPriceOverride
@@ -91,6 +123,40 @@ export async function createInstantOrderAction(input: CreateOrderInput) {
         quantity: cartItem.quantity,
         selectedModifiers: cartItem.selectedModifiers,
       });
+    }
+
+    if (problems.length > 0) {
+      const ids = problems.map((p) => p.id);
+      if (problems.length === 1) {
+        const p = problems[0];
+        const message =
+          p.code === "ITEM_SOLD_OUT"
+            ? `"${p.title}" is sold out for today.`
+            : p.code === "ITEM_NOT_FOUND"
+              ? "An item in your cart is no longer on our menu."
+              : `"${p.title}" isn't available right now.`;
+        throw new OrderRuleError(p.code, message, ids);
+      }
+      const allSoldOut = problems.every((p) => p.code === "ITEM_SOLD_OUT");
+      throw new OrderRuleError(
+        allSoldOut ? "ITEM_SOLD_OUT" : "ITEM_UNAVAILABLE",
+        `${problems.length} items in your cart are no longer available: ${problems.map((p) => p.title).join(", ")}.`,
+        ids
+      );
+    }
+
+    // Dine-in: the table must be one an admin set up at THIS branch, and be free (or already this customer's).
+    // The label comes from the table, never from the browser, so nobody can invent a table.
+    let table: { id: string; label: string } | null = null;
+    if (validated.fulfillmentType === "DINE_IN") {
+      if (!validated.tableId) throw new OrderRuleError("TABLE_REQUIRED", "Please choose your table.");
+      const check = await assertTableOrderable(tx, {
+        tableId: validated.tableId,
+        branchId: effectiveBranchId,
+        userId: validated.userId,
+      });
+      if (!check.ok) throw new OrderRuleError("TABLE_UNAVAILABLE", check.error);
+      table = check.table;
     }
 
     // 3. Calculate authoritative server-side total
@@ -105,7 +171,8 @@ export async function createInstantOrderAction(input: CreateOrderInput) {
         userId: validated.userId,
         fulfillmentType: validated.fulfillmentType,
         deliveryAddress: validated.deliveryAddress,
-        tableNumber: validated.tableNumber,
+        tableId: table?.id,
+        tableNumber: table?.label,
         guestName: validated.guestName,
         guestEmail: validated.guestEmail,
         guestPhone: validated.guestPhone,
@@ -156,10 +223,23 @@ export async function createInstantOrderAction(input: CreateOrderInput) {
   });
 }
 
-export async function verifyPaystackPaymentAction(reference: string) {
+export type VerifyPaymentResult =
+  | { success: true; reference: string; orderNumber: string; updatedCount: number }
+  | PaymentFailure;
+
+/**
+ * Confirms a payment with Paystack. Expected outcomes come back as a result (not a thrown error) so the
+ * customer sees the real situation, which matters most here: they may already have been charged.
+ */
+export async function verifyPaystackPaymentAction(reference: string): Promise<VerifyPaymentResult> {
   const secretKey = process.env.PAYSTACK_SECRET_KEY;
   if (!secretKey) {
-    throw new Error("Paystack secret key is not configured");
+    console.error("[verifyPaystackPaymentAction] PAYSTACK_SECRET_KEY is not configured");
+    return {
+      success: false,
+      code: "UNAVAILABLE",
+      message: "We couldn't confirm your payment right now.",
+    };
   }
 
   const res = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
@@ -168,32 +248,42 @@ export async function verifyPaystackPaymentAction(reference: string) {
       "Content-Type": "application/json",
     },
     cache: "no-store",
-  });
+  }).catch(() => null);
 
-  if (!res.ok) {
-    throw new Error(`Paystack verification request failed: ${res.statusText}`);
+  if (!res || !res.ok) {
+    // Can't reach Paystack, so we simply don't know. Never imply the payment failed.
+    return { success: false, code: "UNAVAILABLE", message: "We couldn't confirm your payment right now." };
   }
 
   const payload = await res.json();
   if (!payload.status || payload.data?.status !== "success") {
-    throw new Error(payload.message || "Payment verification failed or transaction not successful");
+    return {
+      success: false,
+      code: "NOT_CONFIRMED",
+      message: payload.message || "Paystack did not report this payment as successful.",
+    };
   }
 
   const transactionRef: string = payload.data?.reference || reference;
   // The checkout sets ref === orderNumber, so it is the fallback when metadata is absent.
   const orderNumber: string = payload.data?.metadata?.orderNumber || transactionRef;
 
-  // Shared with the webhook: idempotent, validates the paid amount, audits + broadcasts.
-  const { processed } = await markOrderPaid({
-    orderNumber,
-    reference: transactionRef,
-    paidKobo: payload.data?.amount,
-  });
-
-  return {
-    success: true,
-    reference: transactionRef,
-    orderNumber,
-    updatedCount: processed,
-  };
+  try {
+    // Shared with the webhook: idempotent, validates the paid amount, audits + broadcasts.
+    const { processed } = await markOrderPaid({
+      orderNumber,
+      reference: transactionRef,
+      paidKobo: payload.data?.amount,
+    });
+    return { success: true, reference: transactionRef, orderNumber, updatedCount: processed };
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("Paid amount does not match")) {
+      return {
+        success: false,
+        code: "AMOUNT_MISMATCH",
+        message: "The amount paid doesn't match your order total.",
+      };
+    }
+    throw err;
+  }
 }

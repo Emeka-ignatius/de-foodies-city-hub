@@ -19,6 +19,8 @@ async function emit(orderNumber: string, type: "order.paid" | "order.status" | "
     totalAmount: o.totalAmount.toString(),
     itemsCount: o.items.reduce((n, i) => n + i.quantity, 0),
     createdAt: o.createdAt.toISOString(),
+    fulfillmentType: o.fulfillmentType,
+    tableNumber: o.tableNumber,
   });
 }
 
@@ -84,13 +86,11 @@ export async function changeOrderStatus(opts: {
   const order = await db.instantOrder.findUnique({ where: { id: opts.orderId } });
   if (!order) throw new Error("Order not found");
   if (order.paymentStatus !== PaymentStatus.PAID) throw new Error("Order has not been paid");
-  if (
-    (opts.to === FulfillmentStatus.OUT_FOR_DELIVERY || opts.to === FulfillmentStatus.DELIVERED) &&
-    order.fulfillmentType !== "DELIVERY"
-  ) {
+  // "Out for delivery" only makes sense for delivery orders. Pickup and dine-in go READY -> DELIVERED (collected / served).
+  if (opts.to === FulfillmentStatus.OUT_FOR_DELIVERY && order.fulfillmentType !== "DELIVERY") {
     throw new Error("Only delivery orders can be dispatched");
   }
-  if (!canRoleTransitionStatus(opts.role, order.status, opts.to)) {
+  if (!canRoleTransitionStatus(opts.role, order.status, opts.to, order.fulfillmentType)) {
     throw new Error(`Role ${opts.role} cannot move order from ${order.status} to ${opts.to}`);
   }
 
@@ -129,6 +129,8 @@ export async function listKitchenOrders() {
     totalAmount: o.totalAmount.toString(),
     createdAt: o.createdAt.toISOString(),
     itemsCount: o.items.reduce((n, i) => n + i.quantity, 0),
+    fulfillmentType: o.fulfillmentType,
+    tableNumber: o.tableNumber,
   }));
 }
 

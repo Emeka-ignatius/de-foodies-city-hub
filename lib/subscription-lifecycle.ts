@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { UserFacingError } from "./action-result";
 import { computePlanPrice } from "./meal-plan-pricing";
 import { addDays, isChangeLocked, nextOpenDelivery, stepDays } from "./subscription-schedule";
 import { validateDishSelection } from "./subscription-service";
@@ -26,20 +27,20 @@ export async function getCutoffHours(): Promise<number> {
 
 async function getOwned(subscriptionId: string, userId: string) {
   const s = await db.subscription.findUnique({ where: { id: subscriptionId } });
-  if (!s || s.userId !== userId) throw new Error("Subscription not found");
+  if (!s || s.userId !== userId) throw new UserFacingError("Subscription not found");
   return s;
 }
 
 export async function pauseSubscription(subscriptionId: string, userId: string) {
   const s = await getOwned(subscriptionId, userId);
-  if (s.status !== "ACTIVE") throw new Error("Only an active plan can be paused");
+  if (s.status !== "ACTIVE") throw new UserFacingError("Only an active plan can be paused");
   // Deliveries that are already paid for still arrive; nothing new is charged while paused.
   await db.subscription.update({ where: { id: s.id }, data: { status: "PAUSED" } });
 }
 
 export async function resumeSubscription(subscriptionId: string, userId: string, now = new Date()) {
   const s = await getOwned(subscriptionId, userId);
-  if (s.status !== "PAUSED") throw new Error("This plan is not paused");
+  if (s.status !== "PAUSED") throw new UserFacingError("This plan is not paused");
 
   const cutoff = await getCutoffHours();
   const paidPending = await db.subscriptionCycle.findFirst({
@@ -65,7 +66,7 @@ export async function resumeSubscription(subscriptionId: string, userId: string,
  */
 export async function skipNextDelivery(subscriptionId: string, userId: string, now = new Date()) {
   const s = await getOwned(subscriptionId, userId);
-  if (s.status !== "ACTIVE") throw new Error("Resume your plan before skipping a delivery");
+  if (s.status !== "ACTIVE") throw new UserFacingError("Resume your plan before skipping a delivery");
 
   const cutoff = await getCutoffHours();
   const step = stepDays(s.weeksCoveredSnapshot);
@@ -171,11 +172,11 @@ export async function updateSubscriptionDishes(
   now = new Date()
 ) {
   const s = await getOwned(subscriptionId, userId);
-  if (s.status !== "ACTIVE" && s.status !== "PAUSED") throw new Error("This plan can't be changed");
+  if (s.status !== "ACTIVE" && s.status !== "PAUSED") throw new UserFacingError("This plan can't be changed");
 
   const cutoff = await getCutoffHours();
   if (await areDishesLocked(s, now, cutoff)) {
-    throw new Error("Your next delivery is already being prepared. You can change your dishes again once it's on its way.");
+    throw new UserFacingError("Your next delivery is already being prepared. You can change your dishes again once it's on its way.");
   }
 
   await validateDishSelection(items, s.mealsPerDelivery);
