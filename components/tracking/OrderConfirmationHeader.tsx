@@ -33,7 +33,7 @@ export const OrderConfirmationHeader: React.FC<OrderConfirmationHeaderProps> = (
         {/* Prominent order number */}
         <span
           className="font-heading font-bold text-lg sm:text-xl tracking-wide"
-          style={{ color: "#D1B3FF" }}
+          style={{ color: "var(--brand-primary)" }}
         >
           #{orderNumber}
         </span>

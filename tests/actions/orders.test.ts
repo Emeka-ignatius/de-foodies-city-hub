@@ -4,6 +4,9 @@ import { CreateOrderSchema } from "../../lib/schemas/orders";
 import { FulfillmentType } from "@prisma/client";
 
 
+const { mockEnabledTypes } = vi.hoisted(() => ({ mockEnabledTypes: vi.fn() }));
+vi.mock("../../lib/features", () => ({ getEnabledFulfillmentTypes: mockEnabledTypes }));
+
 // Mock db
 vi.mock("../../lib/db", () => {
   return {
@@ -42,6 +45,20 @@ const mockTx = {
 describe("createInstantOrderAction & CreateOrderSchema", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockEnabledTypes.mockResolvedValue(["DELIVERY", "PICKUP", "DINE_IN"]);
+  });
+
+  it("refuses pickup and dine-in while they are switched off (online-only launch), creating nothing", async () => {
+    mockEnabledTypes.mockResolvedValue(["DELIVERY"]);
+    for (const type of [FulfillmentType.PICKUP, FulfillmentType.DINE_IN]) {
+      const res = await createInstantOrderAction({
+        branchId: "branch-1",
+        fulfillmentType: type,
+        items: [{ menuItemId: "item-1", quantity: 1, selectedModifiers: [] }],
+      });
+      expect(res).toMatchObject({ ok: false, code: "FULFILLMENT_UNAVAILABLE" });
+    }
+    expect(mockTx.instantOrder.create).not.toHaveBeenCalled();
   });
 
   it("validates valid order input using CreateOrderSchema", () => {
@@ -100,6 +117,49 @@ describe("createInstantOrderAction & CreateOrderSchema", () => {
     if (!res.ok) expect(res.message).toContain("Burger");
   });
 
+  describe("option prices come from the menu, never the browser", () => {
+    const dish = (groups: unknown[]) => {
+      mockTx.branch.findUnique.mockResolvedValue({ id: "branch-1", isActive: true });
+      mockTx.menuItem.findMany.mockResolvedValue([{ id: "item-1", title: "Jollof", basePrice: "4000.00", isAvailable: true, modifierGroups: groups }]);
+      mockTx.branchMenuItem.findMany.mockResolvedValue([]);
+      mockTx.instantOrder.create.mockResolvedValue({ id: "o1", orderNumber: "DF-1", status: "AWAITING_PAYMENT", paymentStatus: "PENDING" });
+      mockTx.instantOrderItem.create.mockResolvedValue({});
+    };
+    const extras = [{ id: "g1", name: "Extras", isRequired: false, minSelect: 0, maxSelect: 1, options: [{ name: "Plantain", priceDelta: "500.00", isAvailable: true }] }];
+    const order = (selectedModifiers: { name: string; priceDelta: string }[]) =>
+      createInstantOrderAction({
+        branchId: "branch-1",
+        fulfillmentType: FulfillmentType.DELIVERY,
+        items: [{ menuItemId: "item-1", quantity: 1, selectedModifiers }],
+      });
+
+    it("ignores a tampered price and charges the real one", async () => {
+      dish(extras);
+      const res = await order([{ name: "Plantain", priceDelta: "-3999.00" }]);
+      expect(res.ok).toBe(true);
+      expect(mockTx.instantOrder.create.mock.calls[0][0].data.totalAmount).toBe("4500.00");
+      expect(mockTx.instantOrderItem.create.mock.calls[0][0].data.modifiersSnapshotJson).toBe(JSON.stringify([{ name: "Plantain", priceDelta: "500.00" }]));
+    });
+
+    it("rejects an option the dish doesn't have", async () => {
+      dish(extras);
+      expect(await order([{ name: "Free Lobster", priceDelta: "0" }])).toMatchObject({ ok: false, code: "INVALID_ORDER" });
+      expect(mockTx.instantOrder.create).not.toHaveBeenCalled();
+    });
+
+    it("rejects an option that's switched off", async () => {
+      dish([{ ...extras[0], options: [{ name: "Plantain", priceDelta: "500.00", isAvailable: false }] }]);
+      expect(await order([{ name: "Plantain", priceDelta: "500.00" }])).toMatchObject({ ok: false, code: "INVALID_ORDER" });
+    });
+
+    it("enforces required groups and the most a customer can pick", async () => {
+      dish([{ ...extras[0], isRequired: true, minSelect: 1 }]);
+      expect(await order([])).toMatchObject({ ok: false, code: "INVALID_ORDER" });
+      dish([{ ...extras[0], options: [{ name: "A", priceDelta: "1", isAvailable: true }, { name: "B", priceDelta: "1", isAvailable: true }] }]);
+      expect(await order([{ name: "A", priceDelta: "1" }, { name: "B", priceDelta: "1" }])).toMatchObject({ ok: false, code: "INVALID_ORDER" });
+    });
+  });
+
   it("uses authoritative pricing and creates immutable item snapshot", async () => {
     mockTx.branch.findUnique.mockResolvedValueOnce({
       id: "branch-1",
@@ -111,6 +171,9 @@ describe("createInstantOrderAction & CreateOrderSchema", () => {
         title: "Jollof Rice Combo",
         basePrice: "4000.00",
         isAvailable: true,
+        modifierGroups: [
+          { id: "g1", name: "Extras", isRequired: false, minSelect: 0, maxSelect: 3, options: [{ name: "Extra Plantain", priceDelta: "500.00", isAvailable: true }] },
+        ],
       },
     ]);
     // Branch override sets price to 4500.00

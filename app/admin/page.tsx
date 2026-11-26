@@ -4,6 +4,7 @@ import { BranchStatusController } from "../../components/admin/BranchStatusContr
 import { db } from "../../lib/db";
 import { resolveReviewAction } from "../../actions/subscriptions";
 import { getOverviewStats, listOrdersWithIssues } from "../../lib/order-service";
+import { getAttentionCounts } from "../../lib/admin-orders-service";
 import { listPaymentsNeedingReview } from "../../lib/subscription-lifecycle";
 
 export const dynamic = "force-dynamic";
@@ -19,11 +20,12 @@ function Stat({ label, value, hint }: { label: string; value: string | number; h
 }
 
 export default async function AdminDashboardPage() {
-  const [stats, branches, issues, reviews] = await Promise.all([
+  const [stats, branches, issues, reviews, attention] = await Promise.all([
     getOverviewStats(),
     db.branch.findMany({ orderBy: { name: "asc" } }),
     listOrdersWithIssues(),
     listPaymentsNeedingReview().catch(() => []),
+    getAttentionCounts(),
   ]);
 
   return (
@@ -58,6 +60,21 @@ export default async function AdminDashboardPage() {
           Open Deliveries →
         </Link>
       </div>
+
+      {(attention.runningLong > 0 || attention.needsRefund > 0) && (
+        <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-6 flex flex-wrap gap-6 items-center">
+          {attention.runningLong > 0 && (
+            <Link href="/admin/orders?attention=long" className="text-sm font-bold text-red-300 hover:underline">
+              {attention.runningLong} order{attention.runningLong === 1 ? " is" : "s are"} running long →
+            </Link>
+          )}
+          {attention.needsRefund > 0 && (
+            <Link href="/admin/orders?attention=refund" className="text-sm font-bold text-[#CCC460] hover:underline">
+              {attention.needsRefund} cancelled order{attention.needsRefund === 1 ? "" : "s"} still need a refund →
+            </Link>
+          )}
+        </div>
+      )}
 
       {issues.length > 0 && (
         <div className="rounded-2xl border border-red-500/30 bg-red-500/5 p-6">

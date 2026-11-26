@@ -24,13 +24,14 @@ const ShellInner: React.FC<IClientShellProps> = ({
   children,
   userEmail,
   userRole,
+  bare,
 }) => {
   const { itemCount, openCart } = useCart();
   const pathname = usePathname();
   const inPortal = PORTAL_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
   // Staff portals bring their own chrome: no customer navbar, cart or banner there.
-  if (inPortal) return <main className="app-shell-content">{children}</main>;
+  if (inPortal || bare || pathname.startsWith("/coming-soon")) return <main className="app-shell-content">{children}</main>;
 
   return (
     <>

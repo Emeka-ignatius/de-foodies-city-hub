@@ -12,6 +12,7 @@ export type OrderErrorCode =
   | "BRANCH_CLOSED"
   | "TABLE_REQUIRED"
   | "TABLE_UNAVAILABLE"
+  | "FULFILLMENT_UNAVAILABLE"
   | "INVALID_ORDER";
 
 export class OrderRuleError extends Error {

@@ -68,6 +68,7 @@ describe("Auth Server Actions", () => {
         phone: null,
         password: "hashed",
         role: Role.CUSTOMER,
+        isActive: true,
         createdAt: new Date(),
         updatedAt: new Date(),
       });
@@ -91,6 +92,7 @@ describe("Auth Server Actions", () => {
         phone: null,
         password: "hashed_password",
         role: Role.CUSTOMER,
+        isActive: true,
         createdAt: new Date(),
         updatedAt: new Date(),
       });

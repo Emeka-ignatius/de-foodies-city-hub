@@ -28,7 +28,7 @@ export async function sendPasswordResetEmail(to: string, resetUrl: string): Prom
           <h2 style="margin:0 0 12px">Reset your password</h2>
           <p>We received a request to reset the password for your De-Foodies City Hub account.</p>
           <p style="margin:24px 0">
-            <a href="${resetUrl}" style="background:#D1B3FF;color:#121212;padding:12px 24px;border-radius:12px;text-decoration:none;font-weight:700">Choose a new password</a>
+            <a href="${resetUrl}" style="background:#F29F05;color:#121212;padding:12px 24px;border-radius:12px;text-decoration:none;font-weight:700">Choose a new password</a>
           </p>
           <p style="color:#7A767B;font-size:13px">This link expires in 1 hour and can only be used once. If you didn't ask for this, you can safely ignore this email.</p>
         </div>`,
@@ -68,7 +68,7 @@ const wrap = (body: string) =>
   `<div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#121212">${body}</div>`;
 
 const button = (href: string, label: string) =>
-  `<p style="margin:24px 0"><a href="${href}" style="background:#D1B3FF;color:#121212;padding:12px 24px;border-radius:12px;text-decoration:none;font-weight:700">${label}</a></p>`;
+  `<p style="margin:24px 0"><a href="${href}" style="background:#F29F05;color:#121212;padding:12px 24px;border-radius:12px;text-decoration:none;font-weight:700">${label}</a></p>`;
 
 export function sendSubscriptionConfirmedEmail(to: string, deliveryDate: Date) {
   const day = deliveryDate.toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long" });
@@ -92,5 +92,40 @@ export function sendSubscriptionChargeFailedEmail(to: string, deliveryDate: Date
     final ? "Your meal-plan delivery was skipped" : "Payment problem with your meal plan",
     wrap(`<h2 style="margin:0 0 12px">Payment didn't go through</h2><p>${lead}</p><p>Check that your card is valid, or pause your plan while you sort it out.</p>${button(url, "Manage my plan")}`),
     `${lead} Manage your plan: ${url}`
+  );
+}
+
+export function sendStaffInviteEmail(to: string, name: string | null, roleLabel: string, setupUrl: string) {
+  const hello = name ? `Hi ${name.replace(/[<>&"]/g, "")},` : "Hi,";
+  return sendEmail(
+    to,
+    "You've been added to the De-Foodies team",
+    wrap(`<h2 style="margin:0 0 12px">Welcome to the team</h2><p>${hello} you've been added to De-Foodies City Hub as <strong>${roleLabel}</strong>.</p><p>Choose a password to activate your account. This link works for 3 days.</p>${button(setupUrl, "Set my password")}`),
+    `${hello} you've been added to De-Foodies City Hub as ${roleLabel}. Set your password (link works for 3 days): ${setupUrl}`
+  );
+}
+
+export function sendOrderCancelledEmail(to: string, orderNumber: string, refunded: boolean) {
+  const refundLine = refunded
+    ? "Your payment is being refunded to the card or bank you paid with. Refunds usually arrive within 3 to 7 working days."
+    : "";
+  return sendEmail(
+    to,
+    `Your De-Foodies order ${orderNumber} was cancelled`,
+    wrap(`<h2 style="margin:0 0 12px">Order cancelled</h2><p>We're sorry, your order <strong>${orderNumber}</strong> couldn't be completed and has been cancelled.</p>${refundLine ? `<p>${refundLine}</p>` : ""}<p>If you have any questions, just reply to this email.</p>`),
+    `Your order ${orderNumber} was cancelled. ${refundLine}`
+  );
+}
+
+/** Tells the owner a pre-order was just paid (sent to PREORDER_ALERT_EMAIL; WhatsApp is the main channel). */
+export function sendPreorderAlertEmail(to: string, o: { orderNumber: string; foundingNumber: number | null; name: string; phone: string; total: string; summary: string }) {
+  const safe = (s: string) => s.replace(/[<>&"]/g, "");
+  const label = o.foundingNumber ? `Founding order #${o.foundingNumber}` : "New pre-order";
+  const url = `${appUrl()}/admin/preorders`;
+  return sendEmail(
+    to,
+    `${label}: ${o.total} paid`,
+    wrap(`<h2 style="margin:0 0 12px">${label} is paid</h2><p><strong>${safe(o.name)}</strong> (WhatsApp ${safe(o.phone)}) paid <strong>${safe(o.total)}</strong>.</p><p>${safe(o.summary)}</p><p style="color:#7A767B;font-size:13px">Ref ${safe(o.orderNumber)}</p>${button(url, "Open pre-orders")}`),
+    `${label}: ${o.name} (WhatsApp ${o.phone}) paid ${o.total}. ${o.summary}. Ref ${o.orderNumber}. ${url}`
   );
 }

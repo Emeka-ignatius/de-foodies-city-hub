@@ -8,6 +8,7 @@ import { CheckoutOrderSummary } from "./CheckoutOrderSummary";
 import {
   FulfillmentSelector,
   FulfillmentData,
+  type FulfillmentType,
   type BranchOption,
   type TableOption,
 } from "./FulfillmentSelector";
@@ -21,7 +22,8 @@ export const CheckoutClient: React.FC<{
   userEmail?: string | null;
   paystackPublicKey?: string;
   branches: BranchOption[];
-}> = ({ userEmail, paystackPublicKey, branches }) => {
+  fulfillmentTypes: FulfillmentType[];
+}> = ({ userEmail, paystackPublicKey, branches, fulfillmentTypes }) => {
   const router = useRouter();
   const { items, subtotal, clearCart, removeItem, markUnavailable } = useCart();
 
@@ -124,7 +126,7 @@ export const CheckoutClient: React.FC<{
         fulfillmentType: fulfillment.type,
         deliveryAddress: fulfillment.address || undefined,
         tableId: fulfillment.type === "DINE_IN" ? fulfillment.tableId || undefined : undefined,
-        guestEmail: userEmail || "customer@defoodiescity.com",
+        guestEmail: userEmail || "customer@defoodiescityhub.com",
         guestPhone: fulfillment.contactPhone || undefined,
         items: items.map((item) => ({
           menuItemId: item.menuItemId,
@@ -181,7 +183,7 @@ export const CheckoutClient: React.FC<{
     try {
       await openPaystackModal({
         key: pKey,
-        email: userEmail || "customer@defoodiescity.com",
+        email: userEmail || "customer@defoodiescityhub.com",
         amount: created.payable.totalKobo,
         ref: created.orderNumber,
         metadata: { orderId: created.orderId, orderNumber: created.orderNumber },
@@ -304,7 +306,7 @@ export const CheckoutClient: React.FC<{
         <div
           className="h-20 w-20 rounded-full flex items-center justify-center mb-6"
           style={{
-            background: "rgba(209,179,255,0.15)",
+            background: "rgba(242,159,5,0.15)",
             color: "var(--brand-primary)",
           }}
         >
@@ -463,6 +465,7 @@ export const CheckoutClient: React.FC<{
             value={fulfillment}
             branches={branches}
             tables={tables}
+            allowedTypes={fulfillmentTypes}
             onChange={(newFulfillment) => {
               // Tables belong to a branch: switching branch drops the old selection.
               setFulfillment(

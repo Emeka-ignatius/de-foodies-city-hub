@@ -1,0 +1,236 @@
+import { Prisma, PaymentStatus, FulfillmentStatus } from "@prisma/client";
+import { db } from "./db";
+import { isSoldOut } from "./branch-availability";
+import { resolveModifiers } from "./modifiers";
+import { getEnabledFulfillmentTypes } from "./features";
+import { assertTableOrderable } from "./tables-service";
+import { calculateOrderTotal, computePayable } from "./pricing";
+import { CreateOrderSchema, CreateOrderInput } from "./schemas/orders";
+import { OrderRuleError } from "./order-errors";
+
+/**
+ * Extra settings for orders that do not come through the normal checkout.
+ * Lives in lib/ (not in a "use server" file) on purpose: anything exported from an actions file can be called
+ * from the browser, and these options must only ever be set by our own server code.
+ */
+export interface CreateOrderOptions {
+  /** A pre-order from the coming-soon page: guest, delivery only, held for opening day */
+  preorder?: { area?: string };
+}
+
+/**
+ * Builds the order with prices read from the menu (never from the browser) and the totals computed on the server.
+ * Throws OrderRuleError for problems the customer can act on (sold out, closed, bad table…).
+ */
+export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOrderOptions = {}) {
+  const validated = CreateOrderSchema.parse(input);
+  const preorder = opts.preorder;
+
+  if (preorder) {
+    // Pre-orders are guest orders, so there is no session to bind and the normal fulfillment switches don't apply.
+    validated.userId = undefined;
+    validated.fulfillmentType = "DELIVERY";
+  } else {
+    // Bind the order to the signed-in user (ignore any client-supplied userId).
+    let sessionUserId: string | undefined;
+    try {
+      const { auth } = await import("../auth");
+      sessionUserId = (await auth())?.user?.id;
+    } catch {
+      sessionUserId = undefined;
+    }
+    validated.userId = sessionUserId;
+
+    // Pickup / dine-in are switched off until the business has a physical space.
+    const enabledTypes = await getEnabledFulfillmentTypes();
+    if (!enabledTypes.includes(validated.fulfillmentType)) {
+      throw new OrderRuleError(
+        "FULFILLMENT_UNAVAILABLE",
+        "That way of ordering isn't available yet. Please choose delivery."
+      );
+    }
+  }
+
+  return await db.$transaction(async (tx: any) => {
+    // 1. Fetch branch to verify it is active or fallback to default active branch
+    let branch = await tx.branch.findUnique({
+      where: { id: validated.branchId },
+    });
+
+    if (!branch || !branch.isActive) {
+      const activeBranch = await tx.branch.findFirst({
+        where: { isActive: true },
+      });
+      if (activeBranch) {
+        branch = activeBranch;
+      }
+    }
+
+    // A pre-order is for opening day, so it only needs a branch to exist, not one that is open right now.
+    if (preorder && !branch) {
+      branch = await tx.branch.findFirst({ orderBy: { createdAt: "asc" } });
+    }
+
+    if (!branch || (!preorder && !branch.isActive)) {
+      throw new OrderRuleError("BRANCH_CLOSED", "We're not taking orders right now. Please try again shortly.");
+    }
+
+    const effectiveBranchId = branch.id;
+
+    // 2. Fetch live items & branch menu items to verify availability and authoritative pricing
+    const menuItemIds = validated.items.map((i) => i.menuItemId);
+    const menuItems = await tx.menuItem.findMany({
+      where: { id: { in: menuItemIds } },
+      include: { modifierGroups: { include: { options: true } } },
+    });
+
+    const branchMenuItems = await tx.branchMenuItem.findMany({
+      where: {
+        branchId: effectiveBranchId,
+        menuItemId: { in: menuItemIds },
+      },
+    });
+
+    const pricingInput = [];
+    const resolvedMenuItems: Record<string, any> = {};
+    const problems: { code: "ITEM_SOLD_OUT" | "ITEM_UNAVAILABLE" | "ITEM_NOT_FOUND"; id: string; title: string }[] = [];
+
+    // What the customer picked, re-read from the menu: prices never come from the browser.
+    const resolvedModifiers = new Map<number, { name: string; priceDelta: string }[]>();
+
+    for (const [index, cartItem] of validated.items.entries()) {
+      const liveItem = menuItems.find((m: any) => m.id === cartItem.menuItemId);
+      if (!liveItem) {
+        problems.push({ code: "ITEM_NOT_FOUND", id: cartItem.menuItemId, title: "An item in your cart" });
+        continue;
+      }
+      if (!liveItem.isAvailable) {
+        problems.push({ code: "ITEM_UNAVAILABLE", id: liveItem.id, title: liveItem.title });
+        continue;
+      }
+
+      resolvedMenuItems[cartItem.menuItemId] = liveItem;
+
+      const branchItem = branchMenuItems.find((b: any) => b.menuItemId === cartItem.menuItemId);
+      if (branchItem && isSoldOut(branchItem.soldOutUntil)) {
+        problems.push({ code: "ITEM_SOLD_OUT", id: liveItem.id, title: liveItem.title });
+        continue;
+      }
+      if (branchItem && !branchItem.isAvailableAtBranch) {
+        problems.push({ code: "ITEM_UNAVAILABLE", id: liveItem.id, title: liveItem.title });
+        continue;
+      }
+
+      const authoritativeBasePrice = branchItem?.branchPriceOverride
+        ? branchItem.branchPriceOverride.toString()
+        : liveItem.basePrice.toString();
+
+      const picked = resolveModifiers(liveItem, cartItem.selectedModifiers);
+      if (!picked.ok) throw new OrderRuleError("INVALID_ORDER", picked.error, [liveItem.id]);
+      resolvedModifiers.set(index, picked.modifiers);
+
+      pricingInput.push({
+        basePrice: authoritativeBasePrice,
+        quantity: cartItem.quantity,
+        selectedModifiers: picked.modifiers,
+      });
+    }
+
+    if (problems.length > 0) {
+      const ids = problems.map((p) => p.id);
+      if (problems.length === 1) {
+        const p = problems[0];
+        const message =
+          p.code === "ITEM_SOLD_OUT"
+            ? `"${p.title}" is sold out for today.`
+            : p.code === "ITEM_NOT_FOUND"
+              ? "An item in your cart is no longer on our menu."
+              : `"${p.title}" isn't available right now.`;
+        throw new OrderRuleError(p.code, message, ids);
+      }
+      const allSoldOut = problems.every((p) => p.code === "ITEM_SOLD_OUT");
+      throw new OrderRuleError(
+        allSoldOut ? "ITEM_SOLD_OUT" : "ITEM_UNAVAILABLE",
+        `${problems.length} items in your cart are no longer available: ${problems.map((p) => p.title).join(", ")}.`,
+        ids
+      );
+    }
+
+    // Dine-in: the table must be one an admin set up at THIS branch, and be free (or already this customer's).
+    // The label comes from the table, never from the browser, so nobody can invent a table.
+    let table: { id: string; label: string } | null = null;
+    if (validated.fulfillmentType === "DINE_IN") {
+      if (!validated.tableId) throw new OrderRuleError("TABLE_REQUIRED", "Please choose your table.");
+      const check = await assertTableOrderable(tx, {
+        tableId: validated.tableId,
+        branchId: effectiveBranchId,
+        userId: validated.userId,
+      });
+      if (!check.ok) throw new OrderRuleError("TABLE_UNAVAILABLE", check.error);
+      table = check.table;
+    }
+
+    // 3. Calculate authoritative server-side total
+    const totalAmount = calculateOrderTotal(pricingInput);
+    const orderNumber = `DF-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+    // 4. Create InstantOrder with initial status AWAITING_PAYMENT and PENDING paymentStatus
+    const order = await tx.instantOrder.create({
+      data: {
+        orderNumber,
+        branchId: effectiveBranchId,
+        userId: validated.userId,
+        fulfillmentType: validated.fulfillmentType,
+        deliveryAddress: validated.deliveryAddress,
+        tableId: table?.id,
+        tableNumber: table?.label,
+        guestName: validated.guestName,
+        guestEmail: validated.guestEmail,
+        guestPhone: validated.guestPhone,
+        paymentStatus: PaymentStatus.PENDING,
+        status: FulfillmentStatus.AWAITING_PAYMENT,
+        totalAmount,
+        ...(preorder ? { isPreorder: true, preorderHold: true, deliveryArea: preorder.area ?? null } : {}),
+      },
+    });
+
+    // 5. Create immutable snapshots for each line item
+    for (let i = 0; i < validated.items.length; i++) {
+      const cartItem = validated.items[i];
+      const liveItem = resolvedMenuItems[cartItem.menuItemId] || menuItems.find((m: any) => m.id === cartItem.menuItemId);
+      const branchItem = branchMenuItems.find((b: any) => b.menuItemId === cartItem.menuItemId);
+
+      const basePriceStr = branchItem?.branchPriceOverride
+        ? branchItem.branchPriceOverride.toString()
+        : liveItem.basePrice.toString();
+
+      const modifiers = resolvedModifiers.get(i) ?? [];
+      let unitPrice = new Prisma.Decimal(basePriceStr);
+      for (const mod of modifiers) {
+        unitPrice = unitPrice.add(new Prisma.Decimal(mod.priceDelta));
+      }
+
+      await tx.instantOrderItem.create({
+        data: {
+          orderId: order.id,
+          menuItemId: liveItem.id,
+          itemNameSnapshot: liveItem.title,
+          unitPriceSnapshot: unitPrice,
+          modifiersSnapshotJson: JSON.stringify(modifiers),
+          quantity: cartItem.quantity,
+        },
+      });
+    }
+
+    const payable = computePayable(totalAmount, validated.fulfillmentType);
+
+    return {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      totalAmount,
+      payable,
+      status: order.status,
+      paymentStatus: order.paymentStatus,
+    };
+  });
+}

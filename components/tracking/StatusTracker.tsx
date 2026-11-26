@@ -180,14 +180,14 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
         // Add Restaurant Branch Marker
         const branchEl = document.createElement("div");
         branchEl.className =
-          "w-9 h-9 rounded-full bg-[#D1B3FF] text-[#121212] flex items-center justify-center font-bold text-base shadow-lg border-2 border-[#141417]";
+          "w-9 h-9 rounded-full bg-[#F29F05] text-[#2A0505] flex items-center justify-center font-bold text-base shadow-lg border-2 border-[#680E0E]";
         branchEl.innerHTML = "🍲";
         new mapboxgl.Marker(branchEl).setLngLat([3.438, 6.442]).addTo(map);
 
         // Add Destination Marker
         const destEl = document.createElement("div");
         destEl.className =
-          "w-9 h-9 rounded-full bg-[#CCC460] text-[#121212] flex items-center justify-center font-bold text-base shadow-lg border-2 border-[#141417]";
+          "w-9 h-9 rounded-full bg-[#CCC460] text-[#2A0505] flex items-center justify-center font-bold text-base shadow-lg border-2 border-[#680E0E]";
         destEl.innerHTML = "📍";
         new mapboxgl.Marker(destEl).setLngLat([3.421, 6.428]).addTo(map);
 
@@ -220,7 +220,7 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
               "line-cap": "round",
             },
             paint: {
-              "line-color": "#D1B3FF",
+              "line-color": "#F29F05",
               "line-width": 4,
               "line-opacity": 0.85,
               "line-dasharray": [1.5, 1.5],
@@ -245,22 +245,22 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
 
   return (
     <div
-      className="rounded-2xl border border-[var(--glass-border)] overflow-hidden shadow-2xl flex flex-col"
-      style={{ background: "#141417" }}
+      className="theme-maroon rounded-2xl border border-[var(--glass-border)] overflow-hidden shadow-xl flex flex-col"
+      style={{ background: "#680E0E" }}
     >
       {/* ── Top Half: Map View with ETA Badge and Bottom Gradient Fade ── */}
-      <div className="relative h-[260px] sm:h-[300px] w-full bg-[#1a1a20] overflow-hidden">
+      <div className="relative h-[260px] sm:h-[300px] w-full bg-[#4A0101] overflow-hidden">
         {/* Mapbox container */}
         <div ref={mapContainerRef} className="w-full h-full absolute inset-0 z-0" />
 
         {/* Fallback stylized dark map simulation if map isn't loaded */}
         {!mapLoaded && (
-          <div className="absolute inset-0 z-0 flex flex-col items-center justify-center bg-[#18181D] overflow-hidden">
+          <div className="absolute inset-0 z-0 flex flex-col items-center justify-center bg-[#4A0101] overflow-hidden">
             {/* Stylized dark vector map grid pattern */}
             <div
               className="absolute inset-0 opacity-45"
               style={{
-                backgroundImage: `radial-gradient(circle at 40% 50%, rgba(209,179,255,0.22) 0%, transparent 65%),
+                backgroundImage: `radial-gradient(circle at 40% 50%, rgba(242,159,5,0.22) 0%, transparent 65%),
                   linear-gradient(to right, rgba(255,255,255,0.04) 1px, transparent 1px),
                   linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px)`,
                 backgroundSize: "100% 100%, 40px 40px, 40px 40px",
@@ -276,13 +276,13 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
             >
               <path
                 d="M 120 180 Q 320 60, 480 140 T 720 80"
-                stroke="#D1B3FF"
+                stroke="#F29F05"
                 strokeWidth="4"
                 strokeDasharray="6 6"
               />
-              <circle cx="120" cy="180" r="10" fill="#D1B3FF" />
+              <circle cx="120" cy="180" r="10" fill="#F29F05" />
               <circle cx="480" cy="140" r="8" fill="#CCC460" />
-              <circle cx="720" cy="80" r="10" fill="#D1B3FF" />
+              <circle cx="720" cy="80" r="10" fill="#F29F05" />
             </svg>
           </div>
         )}
@@ -300,7 +300,7 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
               }}
             >
               <svg
-                className="w-4 h-4 text-[#D1B3FF] shrink-0"
+                className="w-4 h-4 text-[#F29F05] shrink-0"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -326,8 +326,8 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
             <span
               className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold shadow-lg"
               style={{
-                background: "#D1B3FF",
-                color: "#121212",
+                background: "#F29F05",
+                color: "#2A0505",
               }}
             >
               ⚡ Status Updated
@@ -336,11 +336,11 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
         )}
 
         {/* Smooth dark bottom gradient overlay seamlessly blending into the card below */}
-        <div className="absolute bottom-0 inset-x-0 h-28 bg-gradient-to-t from-[#141417] via-[#141417]/80 to-transparent pointer-events-none z-10" />
+        <div className="absolute bottom-0 inset-x-0 h-28 bg-gradient-to-t from-[#680E0E] via-[#680E0E]/80 to-transparent pointer-events-none z-10" />
       </div>
 
       {/* ── Bottom Half: Preparation Status & Horizontal 5-Step Timeline ── */}
-      <div className="p-6 sm:p-8 pt-2 sm:pt-4 bg-[#141417] relative z-20 text-left">
+      <div className="p-6 sm:p-8 pt-2 sm:pt-4 bg-[#680E0E] relative z-20 text-left">
         {isCancelled ? (
           /* Cancelled State */
           <div className="rounded-xl p-5 border border-red-500/30 bg-red-500/10 text-left">
@@ -393,7 +393,7 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
             {/* ── Horizontal Stepper / Timeline matching exact UI ── */}
             <div className="pt-4 sm:pt-6 relative">
               {/* Connecting progress track behind steps on tablet/desktop */}
-              <div className="hidden sm:block absolute top-10 left-10 right-10 h-1 bg-[#232328] z-0 rounded-full" />
+              <div className="hidden sm:block absolute top-10 left-10 right-10 h-1 bg-[#7A1E1C] z-0 rounded-full" />
 
               <div className="grid grid-cols-1 sm:grid-cols-5 gap-6 sm:gap-3 relative z-10">
                 {steps.map((step, idx) => {
@@ -408,15 +408,15 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
                     >
                       {/* Connecting vertical line on mobile */}
                       {idx < steps.length - 1 && (
-                        <div className="sm:hidden absolute top-10 left-5 bottom-[-24px] w-0.5 bg-[#232328] -z-10" />
+                        <div className="sm:hidden absolute top-10 left-5 bottom-[-24px] w-0.5 bg-[#7A1E1C] -z-10" />
                       )}
 
                       {/* Circle icon marker */}
                       <div
                         className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold transition-all duration-300 shrink-0 ${
                           isActive || isCompleted
-                            ? "bg-[#D1B3FF] text-[#121212] ring-4 ring-[#D1B3FF]/20 shadow-md"
-                            : "bg-[#232328] border border-white/10 text-gray-400"
+                            ? "bg-[#F29F05] text-[#2A0505] ring-4 ring-[#F29F05]/20 shadow-md"
+                            : "bg-[#7A1E1C] border border-white/10 text-gray-400"
                         }`}
                       >
                         {isCompleted ? "✓" : step.icon}
@@ -440,7 +440,7 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
                         {isActive && (
                           <span
                             className="text-[11px] sm:hidden font-semibold mt-0.5"
-                            style={{ color: "#D1B3FF" }}
+                            style={{ color: "#F29F05" }}
                           >
                             Current Status
                           </span>

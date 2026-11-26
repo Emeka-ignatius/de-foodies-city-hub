@@ -24,8 +24,8 @@ export const ItemizedReceipt: React.FC<ItemizedReceiptProps> = ({
 }) => {
   return (
     <div
-      className="rounded-2xl border border-[var(--glass-border)] shadow-2xl overflow-hidden flex flex-col p-6 sm:p-8 text-left"
-      style={{ background: "#141417" }}
+      className="theme-maroon rounded-2xl border border-[var(--glass-border)] shadow-xl overflow-hidden flex flex-col p-6 sm:p-8 text-left"
+      style={{ background: "#680E0E" }}
     >
       {/* Receipt header matching exact UI */}
       <h3

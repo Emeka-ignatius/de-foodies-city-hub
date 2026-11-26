@@ -3,9 +3,11 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   advanceOrderStatusAction,
+  claimDeliveryAction,
   getDeliveryQueueAction,
   reportDeliveryIssueAction,
 } from "@/actions/kitchen";
+import { unwrap } from "@/lib/action-result";
 
 export interface DeliveryOrder {
   id: string;
@@ -15,6 +17,11 @@ export interface DeliveryOrder {
   customerName: string;
   phone: string | null;
   totalAmount: string;
+  /** assigned to the person looking at the screen */
+  mine: boolean;
+  /** ready and nobody has taken it yet */
+  claimable: boolean;
+  assignedTo: string | null;
 }
 
 export const DeliveryConsole: React.FC<{ initialOrders: DeliveryOrder[] }> = ({ initialOrders }) => {
@@ -60,7 +67,7 @@ export const DeliveryConsole: React.FC<{ initialOrders: DeliveryOrder[] }> = ({ 
     setError(null);
     try {
       const to = o.status === "READY" ? "OUT_FOR_DELIVERY" : "DELIVERED";
-      await advanceOrderStatusAction(o.id, to);
+      unwrap(await advanceOrderStatusAction(o.id, to));
       if (to === "DELIVERED") flash(`✓ #${o.orderNumber} delivered`);
       await refresh();
     } catch (e) {
@@ -70,9 +77,23 @@ export const DeliveryConsole: React.FC<{ initialOrders: DeliveryOrder[] }> = ({ 
     }
   };
 
+  const claim = async (o: DeliveryOrder) => {
+    setBusyId(o.id);
+    setError(null);
+    try {
+      unwrap(await claimDeliveryAction(o.id));
+      flash(`#${o.orderNumber} is yours`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not take this delivery");
+    } finally {
+      await refresh();
+      setBusyId(null);
+    }
+  };
+
   const submitIssue = async (o: DeliveryOrder) => {
     try {
-      await reportDeliveryIssueAction(o.id, issueText);
+      unwrap(await reportDeliveryIssueAction(o.id, issueText));
       setIssueFor(null);
       setIssueText("");
       flash("Issue sent to admin");
@@ -84,7 +105,7 @@ export const DeliveryConsole: React.FC<{ initialOrders: DeliveryOrder[] }> = ({ 
   return (
     <div className="space-y-4">
       {toast && (
-        <div className="fixed top-16 inset-x-4 z-50 mx-auto max-w-md rounded-2xl bg-[#D1B3FF] text-[#121212] font-extrabold text-center py-3">
+        <div className="fixed top-16 inset-x-4 z-50 mx-auto max-w-md rounded-2xl bg-[#F29F05] text-[#2A0505] font-extrabold text-center py-3">
           {toast}
         </div>
       )}
@@ -92,7 +113,7 @@ export const DeliveryConsole: React.FC<{ initialOrders: DeliveryOrder[] }> = ({ 
 
       {orders.length === 0 && (
         <div className="text-center py-20 text-[#7A767B] text-xl font-semibold">
-          No deliveries assigned right now
+          No deliveries waiting right now
         </div>
       )}
 
@@ -134,14 +155,27 @@ export const DeliveryConsole: React.FC<{ initialOrders: DeliveryOrder[] }> = ({ 
             </div>
           </div>
 
-          <button
-            type="button"
-            disabled={busyId === o.id}
-            onClick={() => advance(o)}
-            className="w-full h-16 rounded-2xl bg-[#D1B3FF] text-[#121212] text-xl font-extrabold disabled:opacity-50"
-          >
-            {o.status === "READY" ? "Mark Out for Delivery" : "Mark Delivered"}
-          </button>
+          {o.claimable ? (
+            <button
+              type="button"
+              disabled={busyId === o.id}
+              onClick={() => claim(o)}
+              className="w-full h-16 rounded-2xl bg-[#F29F05] text-[#2A0505] text-xl font-extrabold disabled:opacity-50"
+            >
+              Take this delivery
+            </button>
+          ) : o.mine ? (
+            <button
+              type="button"
+              disabled={busyId === o.id}
+              onClick={() => advance(o)}
+              className="w-full h-16 rounded-2xl bg-[#F29F05] text-[#2A0505] text-xl font-extrabold disabled:opacity-50"
+            >
+              {o.status === "READY" ? "Mark Out for Delivery" : "Mark Delivered"}
+            </button>
+          ) : (
+            <p className="text-center text-sm font-bold text-[#7A767B]">With {o.assignedTo ?? "another rider"}</p>
+          )}
 
           {issueFor === o.id ? (
             <div className="space-y-2">

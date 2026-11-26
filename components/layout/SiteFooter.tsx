@@ -1,5 +1,6 @@
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 
 const FOOTER_LINKS = [
   { label: "Locations", href: "#locations" },
@@ -77,18 +78,20 @@ const SOCIAL_LINKS = [
 export const SiteFooter: React.FC = () => {
   return (
     <footer
-      className="w-full"
+      className="w-full theme-maroon"
       style={{ borderTop: "1px solid var(--glass-border)" }}
       aria-label="Site footer">
       <div className="max-w-7xl mx-auto px-5 lg:px-8 py-10">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-6">
           {/* Brand */}
           <div>
-            <p
-              className="font-heading font-bold text-base"
-              style={{ color: "var(--brand-on-surface)" }}>
-              De-Foodies City Hub
-            </p>
+            <Image
+              src="/assets/de-foodies-logo-trimmed.png"
+              alt="De-Foodies City Hub"
+              width={320}
+              height={145}
+              className="h-14 w-auto"
+            />
             <p
               className="text-xs mt-1"
               style={{ color: "var(--brand-secondary-text)" }}>

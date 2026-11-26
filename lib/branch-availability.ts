@@ -29,3 +29,9 @@ export function isOrderable(itemAvailable: boolean, branchRow: BranchRow | null 
   if (!branchRow) return true;
   return branchRow.isAvailableAtBranch && !isSoldOut(branchRow.soldOutUntil, now);
 }
+
+/** Midnight at the start of the current Lagos day (the "today" used by the admin overview). */
+export function startOfBusinessDay(now: Date = new Date()): Date {
+  const local = new Date(now.getTime() + BUSINESS_TZ_OFFSET_MS);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - BUSINESS_TZ_OFFSET_MS);
+}

@@ -20,10 +20,10 @@ export interface AdminTable {
 }
 
 const field =
-  "h-10 px-3 rounded-lg bg-neutral-950 border border-neutral-700 text-white text-sm focus:outline-none focus:border-[#D1B3FF]";
+  "h-10 px-3 rounded-lg bg-neutral-950 border border-neutral-700 text-white text-sm focus:outline-none focus:border-[#F29F05]";
 const card = "rounded-2xl border border-neutral-800 bg-neutral-900/60 p-6";
 const btn =
-  "px-4 py-2 rounded-lg bg-[#D1B3FF] text-[#121212] text-xs font-extrabold hover:bg-[#B388FF] disabled:opacity-50";
+  "px-4 py-2 rounded-lg bg-[#F29F05] text-[#2A0505] text-xs font-extrabold hover:bg-[#D98C00] disabled:opacity-50";
 
 export const TablesAdmin: React.FC<{ branchId: string; tables: AdminTable[] }> = ({ branchId, tables }) => {
   const router = useRouter();
@@ -60,7 +60,7 @@ export const TablesAdmin: React.FC<{ branchId: string; tables: AdminTable[] }> =
 
   return (
     <div className="space-y-6">
-      {msg && <p className={`text-sm font-semibold ${msg.ok ? "text-[#D1B3FF]" : "text-red-400"}`}>{msg.text}</p>}
+      {msg && <p className={`text-sm font-semibold ${msg.ok ? "text-[#F29F05]" : "text-red-400"}`}>{msg.text}</p>}
 
       <div className="grid md:grid-cols-2 gap-6">
         <section className={card}>
@@ -186,7 +186,7 @@ export const TablesAdmin: React.FC<{ branchId: string; tables: AdminTable[] }> =
                       <button
                         type="button"
                         disabled={busy}
-                        className="text-xs font-bold text-[#D1B3FF] hover:underline"
+                        className="text-xs font-bold text-[#F29F05] hover:underline"
                         onClick={() => {
                           if (window.confirm(`Free ${t.label}? Its open order will be marked served.`)) {
                             run(() => freeTableAction(t.id), (r) => `${t.label} is free again (${r.freed} order${r.freed === 1 ? "" : "s"} closed)`);

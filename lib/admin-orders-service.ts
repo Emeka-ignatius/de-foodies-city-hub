@@ -1,0 +1,265 @@
+import { FulfillmentStatus, PaymentStatus, Prisma } from "@prisma/client";
+import { db } from "./db";
+import { UserFacingError } from "./action-result";
+import { announceOrder, changeOrderStatus } from "./order-service";
+import { refundTransaction } from "./paystack-server";
+import { sendOrderCancelledEmail } from "./mail";
+
+const PAGE_SIZE = 25;
+
+export const ORDER_STATUSES = ["AWAITING_PAYMENT", "CONFIRMED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"] as const;
+export const FULFILLMENT_TYPES = ["DELIVERY", "PICKUP", "DINE_IN"] as const;
+
+/**
+ * "Running long": the order has sat in a step longer than it should.
+ * Kitchen steps are judged against the dishes' own prep time (+15 min of slack), the rest against fixed limits.
+ */
+export function isRunningLong(
+  status: string,
+  paidAt: Date,
+  stageSince: Date,
+  maxPrepMinutes: number,
+  now: Date = new Date()
+): boolean {
+  const mins = (from: Date) => (now.getTime() - from.getTime()) / 60_000;
+  switch (status) {
+    case "CONFIRMED":
+    case "PREPARING":
+      return mins(paidAt) > maxPrepMinutes + 15;
+    case "READY":
+      return mins(stageSince) > 30;
+    case "OUT_FOR_DELIVERY":
+      return mins(stageSince) > 75;
+    default:
+      return false;
+  }
+}
+
+export interface AdminOrderFilters {
+  status?: string;
+  type?: string;
+  q?: string;
+  /** only orders that are running long / need a refund */
+  attention?: "long" | "refund";
+  page?: number;
+}
+
+export async function listAdminOrders(filters: AdminOrderFilters = {}, now: Date = new Date()) {
+  const where: Prisma.InstantOrderWhereInput = {};
+  if (filters.status && (ORDER_STATUSES as readonly string[]).includes(filters.status)) where.status = filters.status as FulfillmentStatus;
+  if (filters.type && (FULFILLMENT_TYPES as readonly string[]).includes(filters.type)) where.fulfillmentType = filters.type as never;
+  if (filters.attention === "refund") {
+    where.status = FulfillmentStatus.CANCELLED;
+    where.paymentStatus = PaymentStatus.PAID;
+  }
+  const q = filters.q?.trim();
+  if (q) {
+    where.OR = [
+      { orderNumber: { contains: q, mode: "insensitive" } },
+      { guestName: { contains: q, mode: "insensitive" } },
+      { guestPhone: { contains: q } },
+      { guestEmail: { contains: q, mode: "insensitive" } },
+      { user: { is: { OR: [{ name: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }] } } },
+    ];
+  }
+
+  const page = Math.max(1, Math.floor(filters.page ?? 1));
+  const include = {
+    user: { select: { name: true, email: true, phone: true } },
+    assignedAgent: { select: { name: true } },
+    items: { include: { menuItem: { select: { prepTimeMinutes: true } } } },
+    statusHistory: { orderBy: { timestamp: "asc" as const }, include: { changedByUser: { select: { name: true } } } },
+  };
+
+  // "Running long" depends on prep times, so that filter is applied after loading the live (non-final) orders.
+  if (filters.attention === "long") {
+    const live = await db.instantOrder.findMany({
+      where: { ...where, status: { in: [FulfillmentStatus.CONFIRMED, FulfillmentStatus.PREPARING, FulfillmentStatus.READY, FulfillmentStatus.OUT_FOR_DELIVERY] }, paymentStatus: PaymentStatus.PAID },
+      include,
+      orderBy: { createdAt: "asc" },
+      take: 200,
+    });
+    const rows = live.map((o) => toRow(o, now)).filter((r) => r.runningLong);
+    return { rows, total: rows.length, page: 1, pageSize: rows.length || PAGE_SIZE, pages: 1 };
+  }
+
+  const [total, orders] = await Promise.all([
+    db.instantOrder.count({ where }),
+    db.instantOrder.findMany({ where, include, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
+  ]);
+  return { rows: orders.map((o) => toRow(o, now)), total, page, pageSize: PAGE_SIZE, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+}
+
+type OrderWithDetail = Prisma.InstantOrderGetPayload<{
+  include: {
+    user: { select: { name: true; email: true; phone: true } };
+    assignedAgent: { select: { name: true } };
+    items: { include: { menuItem: { select: { prepTimeMinutes: true } } } };
+    statusHistory: { include: { changedByUser: { select: { name: true } } } };
+  };
+}>;
+
+function parseMods(json: string): { name: string; priceDelta: string }[] {
+  try {
+    const v = JSON.parse(json);
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+function toRow(o: OrderWithDetail, now: Date) {
+  const paidEntry = o.statusHistory.find((h) => h.status === "CONFIRMED");
+  const lastChange = o.statusHistory[o.statusHistory.length - 1];
+  const maxPrep = Math.max(20, ...o.items.map((i) => i.menuItem.prepTimeMinutes));
+  const cancelledPaid = o.status === "CANCELLED" && o.paymentStatus === "PAID";
+  return {
+    id: o.id,
+    orderNumber: o.orderNumber,
+    status: o.status as string,
+    paymentStatus: o.paymentStatus as string,
+    fulfillmentType: o.fulfillmentType as string,
+    totalAmount: Number(o.totalAmount),
+    createdAt: o.createdAt.toISOString(),
+    customerName: o.guestName ?? o.user?.name ?? "Customer",
+    customerEmail: o.guestEmail ?? o.user?.email ?? null,
+    customerPhone: o.guestPhone ?? o.user?.phone ?? null,
+    address: o.deliveryAddress,
+    tableNumber: o.tableNumber,
+    assignedAgentId: o.assignedAgentId,
+    assignedAgentName: o.assignedAgent?.name ?? null,
+    runningLong: o.paymentStatus === "PAID" && isRunningLong(o.status, paidEntry?.timestamp ?? o.createdAt, lastChange?.timestamp ?? o.updatedAt, maxPrep, now),
+    needsRefund: cancelledPaid,
+    items: o.items.map((i) => ({
+      name: i.itemNameSnapshot,
+      quantity: i.quantity,
+      unitPrice: Number(i.unitPriceSnapshot),
+      modifiers: parseMods(i.modifiersSnapshotJson).map((m) => m.name),
+    })),
+    history: o.statusHistory.map((h) => ({ status: h.status as string, note: h.note, by: h.changedByUser?.name ?? null, at: h.timestamp.toISOString() })),
+  };
+}
+export type AdminOrderRow = ReturnType<typeof toRow>;
+
+// ───────────────────────── actions on an order ─────────────────────────
+
+interface Actor { id: string; role: string }
+
+/** Moves a PAID order to any step (admin override). Unpaid orders can only be cancelled; payment confirmation is the webhook's job. */
+export async function adminSetStatus(actor: Actor, orderId: string, to: string, note?: string) {
+  if (!(ORDER_STATUSES as readonly string[]).includes(to)) throw new UserFacingError("Choose a valid status.");
+  if (to === "CANCELLED") throw new UserFacingError("Use Cancel order so the customer can be refunded.");
+  if (to === "AWAITING_PAYMENT") throw new UserFacingError("An order can't go back to awaiting payment.");
+  try {
+    return await changeOrderStatus({ orderId, to: to as FulfillmentStatus, role: actor.role as never, userId: actor.id, note: note?.trim() || `Set by admin` });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "";
+    if (msg.includes("not been paid")) throw new UserFacingError("That order hasn't been paid, so it can only be cancelled.");
+    if (msg.includes("Only delivery orders")) throw new UserFacingError("Only delivery orders can be sent out for delivery.");
+    if (msg.includes("updated by someone else")) throw new UserFacingError("Someone else just changed this order. Refresh and try again.");
+    throw err;
+  }
+}
+
+async function tryRefund(order: { id: string; orderNumber: string; paymentReference: string | null }, actor: Actor | null) {
+  if (!order.paymentReference) {
+    await db.orderStatusHistory.create({
+      data: { orderId: order.id, status: "CANCELLED", changedByUserId: actor?.id, note: "REFUND NEEDED: no payment reference on file, refund it from the Paystack dashboard" },
+    });
+    return { refunded: false, message: "There's no payment reference on this order. Refund it from the Paystack dashboard." };
+  }
+  const r = await refundTransaction(order.paymentReference, `Order ${order.orderNumber} cancelled`);
+  if (r.outcome === "accepted") {
+    await db.$transaction([
+      db.instantOrder.update({ where: { id: order.id }, data: { paymentStatus: PaymentStatus.REFUNDED } }),
+      db.orderStatusHistory.create({ data: { orderId: order.id, status: "CANCELLED", changedByUserId: actor?.id, note: "Refund sent to Paystack" } }),
+    ]);
+    return { refunded: true, message: "Refund requested. It reaches the customer in a few days." };
+  }
+  await db.orderStatusHistory.create({
+    data: { orderId: order.id, status: "CANCELLED", changedByUserId: actor?.id, note: `REFUND NEEDED: ${r.message}`.slice(0, 300) },
+  });
+  return { refunded: false, message: `The refund didn't go through (${r.message}). You can retry it from the Orders list.` };
+}
+
+/** Cancels an order. If it was paid, also refunds it through Paystack (and tells the customer). */
+export async function cancelOrder(actor: Actor, orderId: string, reason: string) {
+  const why = reason.trim();
+  if (why.length < 3) throw new UserFacingError("Please give a short reason for cancelling.");
+  const order = await db.instantOrder.findUnique({ where: { id: orderId }, include: { user: { select: { email: true } } } });
+  if (!order) throw new UserFacingError("Order not found.");
+  if (order.status === "CANCELLED") throw new UserFacingError("That order is already cancelled.");
+  if (order.status === "DELIVERED") throw new UserFacingError("A delivered order can't be cancelled. Refund it from the Paystack dashboard if needed.");
+
+  const res = await db.instantOrder.updateMany({ where: { id: order.id, status: order.status }, data: { status: FulfillmentStatus.CANCELLED } });
+  if (res.count === 0) throw new UserFacingError("Someone else just changed this order. Refresh and try again.");
+  await db.orderStatusHistory.create({
+    data: { orderId: order.id, status: FulfillmentStatus.CANCELLED, changedByUserId: actor.id, note: `Cancelled: ${why.slice(0, 200)}` },
+  });
+
+  const paid = order.paymentStatus === PaymentStatus.PAID;
+  const refund = paid ? await tryRefund(order, actor) : { refunded: false, message: "Cancelled. The customer hadn't paid, so nothing to refund." };
+
+  const to = order.guestEmail ?? order.user?.email;
+  if (to) await sendOrderCancelledEmail(to, order.orderNumber, refund.refunded);
+  await announceOrder(order.orderNumber, "order.status");
+  return { ...refund, paid };
+}
+
+/**
+ * A customer paid for an order that was already cancelled (e.g. they left the payment window open).
+ * The money has arrived, so record it and send it straight back.
+ */
+export async function refundLatePayment(orderNumber: string) {
+  const order = await db.instantOrder.findUnique({ where: { orderNumber } });
+  if (!order) return;
+  await db.orderStatusHistory.create({ data: { orderId: order.id, status: "CANCELLED", note: "Payment arrived after the order was cancelled" } });
+  await tryRefund(order, null);
+}
+
+/** Retry a refund that failed earlier (order is cancelled but still marked paid). */
+export async function retryRefund(actor: Actor, orderId: string) {
+  const order = await db.instantOrder.findUnique({ where: { id: orderId } });
+  if (!order) throw new UserFacingError("Order not found.");
+  if (order.status !== "CANCELLED" || order.paymentStatus !== PaymentStatus.PAID) throw new UserFacingError("This order doesn't need a refund.");
+  return tryRefund(order, actor);
+}
+
+/** Active delivery agents, for the "assign to" box. */
+export async function listDeliveryAgents() {
+  const rows = await db.user.findMany({
+    where: { role: "DELIVERY_AGENT", isActive: true },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, email: true },
+  });
+  return rows.map((r) => ({ id: r.id, name: r.name || r.email }));
+}
+
+/** Gives a delivery to a specific rider (or takes it back with agentId = null). */
+export async function assignDelivery(actor: Actor, orderId: string, agentId: string | null) {
+  const order = await db.instantOrder.findUnique({ where: { id: orderId } });
+  if (!order) throw new UserFacingError("Order not found.");
+  if (order.fulfillmentType !== "DELIVERY") throw new UserFacingError("Only delivery orders have a rider.");
+  if (order.status === "DELIVERED" || order.status === "CANCELLED") throw new UserFacingError("That order is already finished.");
+
+  let who = "nobody";
+  if (agentId) {
+    const agent = await db.user.findUnique({ where: { id: agentId }, select: { name: true, email: true, role: true, isActive: true } });
+    if (!agent || agent.role !== "DELIVERY_AGENT" || !agent.isActive) throw new UserFacingError("Choose an active delivery agent.");
+    who = agent.name || agent.email;
+  }
+  await db.instantOrder.update({ where: { id: orderId }, data: { assignedAgentId: agentId } });
+  await db.orderStatusHistory.create({
+    data: { orderId, status: order.status, changedByUserId: actor.id, note: agentId ? `Assigned to ${who}` : "Rider removed" },
+  });
+  await announceOrder(order.orderNumber, "order.status");
+}
+
+/** Counts for the Overview: things an admin should look at. */
+export async function getAttentionCounts(now: Date = new Date()) {
+  const [needsRefund, live] = await Promise.all([
+    db.instantOrder.count({ where: { status: FulfillmentStatus.CANCELLED, paymentStatus: PaymentStatus.PAID } }),
+    listAdminOrders({ attention: "long" }, now),
+  ]);
+  return { needsRefund, runningLong: live.total };
+}

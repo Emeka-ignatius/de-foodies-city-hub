@@ -36,10 +36,7 @@ export async function getPublicMenuCatalog(branchId?: string): Promise<{
             }
           : undefined,
       },
-      orderBy: {
-        title: "asc",
-      },
-
+      orderBy: [{ category: { displayOrder: "asc" } }, { title: "asc" }],
     });
 
     if (dbItems && dbItems.length > 0) {

@@ -36,14 +36,14 @@ function ResetPasswordForm() {
 
   if (done) {
     return (
-      <div className="p-4 rounded-xl bg-[#D1B3FF]/10 border border-[#D1B3FF]/30 text-sm text-neutral-200">
+      <div className="p-4 rounded-xl bg-[#F29F05]/10 border border-[#F29F05]/30 text-sm text-[var(--brand-secondary-text)]">
         Password updated. Redirecting you to sign in…
       </div>
     );
   }
 
   const inputClass =
-    "h-10 px-3.5 py-2.5 rounded-xl bg-neutral-950/80 border border-[var(--glass-border)] text-white placeholder:text-neutral-600 text-sm focus-visible:ring-[#D1B3FF] focus-visible:border-[#D1B3FF]";
+    "h-10 px-3.5 py-2.5 rounded-xl bg-[var(--brand-surface-high)] border border-[var(--glass-border)] text-[var(--brand-on-surface)] placeholder:text-[var(--brand-secondary-text)]/60 text-sm focus-visible:ring-[#F29F05] focus-visible:border-[#F29F05]";
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
@@ -58,13 +58,13 @@ function ResetPasswordForm() {
         </div>
       )}
       <div>
-        <label htmlFor="password" className="block text-xs font-semibold text-neutral-300 uppercase tracking-wider mb-1">
+        <label htmlFor="password" className="block text-xs font-semibold text-[var(--brand-secondary-text)] uppercase tracking-wider mb-1">
           New Password
         </label>
         <Input id="password" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
       </div>
       <div>
-        <label htmlFor="confirm" className="block text-xs font-semibold text-neutral-300 uppercase tracking-wider mb-1">
+        <label htmlFor="confirm" className="block text-xs font-semibold text-[var(--brand-secondary-text)] uppercase tracking-wider mb-1">
           Confirm Password
         </label>
         <Input id="confirm" type="password" required minLength={6} value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
@@ -72,7 +72,7 @@ function ResetPasswordForm() {
       <Button
         type="submit"
         disabled={isPending || !token}
-        className="w-full h-11 py-3 rounded-xl bg-[#D1B3FF] hover:bg-[#B388FF] text-[#121212] font-bold text-sm transition-colors cursor-pointer"
+        className="w-full h-11 py-3 rounded-xl bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-dim)] text-[var(--brand-on-primary)] font-bold text-sm transition-colors cursor-pointer"
       >
         {isPending ? "Saving..." : "Set New Password"}
       </Button>
@@ -83,8 +83,8 @@ function ResetPasswordForm() {
 export default function ResetPasswordPage() {
   return (
     <div>
-      <h2 className="text-xl font-bold text-white mb-1">Choose a new password</h2>
-      <p className="text-xs text-neutral-400 mb-6">Pick something you haven&apos;t used before.</p>
+      <h2 className="text-xl font-bold text-[var(--brand-on-surface)] mb-1">Choose a new password</h2>
+      <p className="text-xs text-[var(--brand-secondary-text)] mb-6">Pick something you haven&apos;t used before.</p>
       <Suspense>
         <ResetPasswordForm />
       </Suspense>

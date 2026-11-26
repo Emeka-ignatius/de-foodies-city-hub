@@ -63,6 +63,8 @@ export interface IClientShellProps {
   children: React.ReactNode;
   userEmail?: string | null;
   userRole?: string | null;
+  /** Render only the page: no nav, cart or footer (used by the coming-soon page) */
+  bare?: boolean;
 }
 
 // ─── Order Tracking & Snapshot ────────────────────────────────

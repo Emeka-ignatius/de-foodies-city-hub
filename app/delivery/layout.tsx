@@ -18,7 +18,7 @@ export default async function DeliveryLayout({ children }: { children: React.Rea
         </p>
         <Link
           href={role ? homeForRole(role) : "/login?callbackUrl=/delivery"}
-          className="mt-6 h-14 px-8 rounded-2xl bg-[#D1B3FF] text-[#121212] text-lg font-extrabold inline-flex items-center"
+          className="mt-6 h-14 px-8 rounded-2xl bg-[#F29F05] text-[#2A0505] text-lg font-extrabold inline-flex items-center"
         >
           {role ? "Go to my dashboard" : "Sign In"}
         </Link>
@@ -30,7 +30,7 @@ export default async function DeliveryLayout({ children }: { children: React.Rea
     <div className="min-h-screen bg-[#121212] text-white">
       <header className="h-14 px-4 flex items-center justify-between border-b border-white/10">
         <span className="font-extrabold text-lg">
-          <span className="text-[#D1B3FF]">DF</span> Deliveries
+          <span className="text-[#F29F05]">DF</span> Deliveries
         </span>
         <div className="flex items-center gap-5">
           <Link href="/" className="text-sm font-bold text-[#7A767B]">

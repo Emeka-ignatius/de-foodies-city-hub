@@ -99,3 +99,33 @@ export async function verifyTransaction(reference: string): Promise<VerifyState>
     return "error";
   }
 }
+
+export type RefundOutcome = "accepted" | "failed" | "unknown" | "config";
+
+/**
+ * Asks Paystack to refund a whole transaction back to the customer's card/bank. Never throws.
+ * "accepted" means Paystack took the request (it then processes it, which can take a few days);
+ * "unknown" means we couldn't tell, so check the Paystack dashboard before retrying.
+ */
+export async function refundTransaction(reference: string, note?: string): Promise<{ outcome: RefundOutcome; message: string }> {
+  const secret = process.env.PAYSTACK_SECRET_KEY;
+  if (!secret) return { outcome: "config", message: "Paystack secret key is not configured" };
+  try {
+    const res = await fetch(`${BASE}/refund`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ transaction: reference, merchant_note: note?.slice(0, 200) }),
+      cache: "no-store",
+      signal: AbortSignal.timeout(20_000),
+    });
+    const json = await res.json().catch(() => null);
+    const message: string = json?.message ?? "Refund request failed";
+    if (res.status === 401 || res.status === 403) return { outcome: "config", message };
+    if (res.status >= 500 || json === null) return { outcome: "unknown", message };
+    if (!res.ok || json.status !== true) return { outcome: "failed", message };
+    if (json.data?.status === "failed") return { outcome: "failed", message: "Paystack could not process the refund" };
+    return { outcome: "accepted", message };
+  } catch (err) {
+    return { outcome: "unknown", message: err instanceof Error ? err.message : "Network error" };
+  }
+}

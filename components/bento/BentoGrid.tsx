@@ -5,7 +5,7 @@ import Link from "next/link";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { BentoCard, BentoMenuItem } from "./BentoCard";
-import { CategoryPillSwitcher, MENU_CATEGORIES } from "../home/CategoryPillSwitcher";
+import { CategoryPillSwitcher } from "../home/CategoryPillSwitcher";
 import { SkeletonBentoCard } from "./SkeletonBentoCard";
 
 gsap.registerPlugin(useGSAP);
@@ -18,30 +18,10 @@ export interface BentoGridProps {
   onSelectItem?: (item: BentoMenuItem) => void;
 }
 
-/** Extract and order categories from menu structure following exact brand specification */
+/** Category tabs, built from the dishes themselves (which arrive in menu order). */
 function buildCategories(items: BentoMenuItem[]) {
-  const seen = new Set<string>();
-  const predefinedOrder = MENU_CATEGORIES.map((c) => c.label);
-  const cats: { id: string; label: string }[] = [
-    { id: "ALL", label: "All Menu" },
-  ];
-
-  // Include all predefined menu categories in exact order for UI consistency
-  for (const label of predefinedOrder) {
-    if (label === "All Menu") continue;
-    seen.add(label);
-    cats.push({ id: label, label: label });
-  }
-
-  // Add any remaining dynamic categories not explicitly in predefined order
-  for (const item of items) {
-    if (!seen.has(item.category.name)) {
-      seen.add(item.category.name);
-      cats.push({ id: item.category.name, label: item.category.name });
-    }
-  }
-
-  return cats;
+  const names = [...new Set(items.map((i) => i.category.name))];
+  return [{ id: "ALL", label: "All Menu" }, ...names.map((n) => ({ id: n, label: n }))];
 }
 
 export const BentoGrid: React.FC<BentoGridProps> = ({
@@ -75,9 +55,9 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
       heroItem?.id,
       ...quickPickItems.map((i) => i.id),
     ]);
-    const base = items.filter((i) => !allExcludedIds.has(i.id));
-    if (activeCategory === "ALL") return base;
-    return base.filter((i) => i.category.name === activeCategory);
+    // "All" leaves out what is already featured above; a category tab shows everything in that category.
+    if (activeCategory === "ALL") return items.filter((i) => !allExcludedIds.has(i.id));
+    return items.filter((i) => i.category.name === activeCategory);
   }, [items, heroItem, quickPickItems, activeCategory]);
 
   // Animate hero section on mount
@@ -251,10 +231,10 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
 
             {/* Catering Promo Block — 2×1 (Fills remaining grid slot if quick picks < 4, or sits alongside) */}
             <div
-              className="col-span-1 md:col-span-2 row-span-1 relative overflow-hidden rounded-2xl flex items-center shadow-xl border border-white/10 group transition-all duration-300 hover:border-[var(--brand-primary)]/40"
+              className="theme-maroon col-span-1 md:col-span-2 row-span-1 relative overflow-hidden rounded-2xl flex items-center shadow-xl border border-white/10 group transition-all duration-300 hover:border-[var(--brand-primary)]/40"
               style={{
                 background:
-                  "linear-gradient(135deg, #4A2580 0%, #2A144E 60%, #160B2B 100%)",
+                  "linear-gradient(135deg, #8A1010 0%, #590202 60%, #2D0101 100%)",
               }}
               data-bento-card
               aria-label="Event catering promotion">
@@ -271,16 +251,16 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
               />
               <div
                 className="absolute inset-0 pointer-events-none"
-                style={{ background: "linear-gradient(to right, rgba(22,11,43,0.95) 30%, rgba(22,11,43,0.6) 100%)" }}
+                style={{ background: "linear-gradient(to right, rgba(45,1,1,0.95) 30%, rgba(45,1,1,0.6) 100%)" }}
                 aria-hidden="true"
               />
               <div className="relative z-10 p-6 sm:p-7">
                 <span
                   className="text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full mb-2.5 inline-block"
                   style={{
-                    background: "rgba(209, 179, 255, 0.2)",
+                    background: "rgba(242,159,5, 0.2)",
                     color: "var(--brand-primary)",
-                    border: "1px solid rgba(209, 179, 255, 0.3)",
+                    border: "1px solid rgba(242,159,5, 0.3)",
                   }}>
                   Catering
                 </span>
@@ -292,7 +272,7 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
                 <p
                   className="text-xs sm:text-sm mb-4 max-w-sm leading-relaxed"
                   style={{ color: "rgba(255,255,255,0.8)" }}>
-                  Liters of soup, trays of Ofada & Jollof rice, delivered hot for your next gathering.
+                  Trays of rice, proteins and made-to-order soups for your next gathering.
                 </p>
                 <Link
                   href="/events"
