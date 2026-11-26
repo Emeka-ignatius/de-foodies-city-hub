@@ -95,7 +95,7 @@ export const BentoCard: React.FC<BentoCardProps> = ({
           focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--brand-surface)]
           ${
             isAvailable
-              ? "cursor-pointer hover:border-[var(--brand-primary)]/40 hover:shadow-[0_12px_40px_rgba(209,179,255,0.15)] hover:-translate-y-0.5"
+              ? "cursor-pointer hover:border-[var(--brand-primary)]/40 hover:shadow-[0_12px_40px_rgba(242,159,5,0.15)] hover:-translate-y-0.5"
               : "cursor-default grayscale-[0.85] opacity-75 pointer-events-none"
           }
           ${className}
@@ -138,7 +138,7 @@ export const BentoCard: React.FC<BentoCardProps> = ({
             className="absolute inset-0 pointer-events-none"
             style={{
               background:
-                "linear-gradient(to bottom, rgba(18,18,18,0.05) 0%, rgba(18,18,18,0.3) 50%, rgba(18,18,18,0.88) 88%, var(--brand-surface) 100%)",
+                "linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,0.04) 55%, var(--brand-surface) 100%)",
             }}
             aria-hidden="true"
           />
@@ -150,8 +150,8 @@ export const BentoCard: React.FC<BentoCardProps> = ({
                 <span
                   className="text-xs font-black uppercase tracking-wider px-3.5 py-1.5 rounded-full shadow-md backdrop-blur-md"
                   style={{
-                    background: "rgba(209, 179, 255, 0.95)",
-                    color: "#0F0D12",
+                    background: "rgba(242,159,5, 0.95)",
+                    color: "#2A0505",
                   }}
                 >
                   Signature Combo
@@ -312,7 +312,7 @@ export const BentoCard: React.FC<BentoCardProps> = ({
         }
         ${
           isAvailable
-            ? "cursor-pointer hover:border-[var(--brand-primary)]/40 hover:shadow-[0_8px_32px_rgba(209,179,255,0.12)] hover:-translate-y-0.5"
+            ? "cursor-pointer hover:border-[var(--brand-primary)]/40 hover:shadow-[0_8px_32px_rgba(242,159,5,0.12)] hover:-translate-y-0.5"
             : "cursor-default grayscale-[0.85] opacity-75 pointer-events-none"
         }
         ${className}
@@ -329,9 +329,9 @@ export const BentoCard: React.FC<BentoCardProps> = ({
             <div
               className="w-9 h-9 rounded-xl flex items-center justify-center text-base"
               style={{
-                background: "rgba(209, 179, 255, 0.15)",
+                background: "rgba(242,159,5, 0.15)",
                 color: "var(--brand-primary)",
-                border: "1px solid rgba(209, 179, 255, 0.2)",
+                border: "1px solid rgba(242,159,5, 0.2)",
               }}
             >
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
@@ -386,7 +386,7 @@ export const BentoCard: React.FC<BentoCardProps> = ({
               className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center font-bold transition-all duration-200 hover:scale-105 active:scale-95 shadow-md"
               style={{
                 background: "var(--brand-on-surface)",
-                color: "#120F17",
+                color: "#2A0505",
               }}
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
@@ -431,7 +431,7 @@ export const BentoCard: React.FC<BentoCardProps> = ({
 
             <div
               className="absolute inset-0 pointer-events-none"
-              style={{ background: "linear-gradient(to bottom, rgba(18,18,18,0.1) 0%, rgba(18,18,18,0.4) 60%, rgba(18,18,18,0.95) 100%)" }}
+              style={{ background: "linear-gradient(to bottom, rgba(0,0,0,0.04) 0%, rgba(0,0,0,0.06) 70%, rgba(0,0,0,0.12) 100%)" }}
               aria-hidden="true"
             />
 
@@ -442,8 +442,8 @@ export const BentoCard: React.FC<BentoCardProps> = ({
                   <span
                     className="text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full shadow-sm backdrop-blur-md"
                     style={{
-                      background: "rgba(209, 179, 255, 0.9)",
-                      color: "#0F0D12",
+                      background: "rgba(242,159,5, 0.9)",
+                      color: "#2A0505",
                     }}
                   >
                     Signature Combo

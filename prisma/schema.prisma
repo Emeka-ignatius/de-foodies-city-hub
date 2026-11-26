@@ -46,18 +46,22 @@ enum FulfillmentStatus {
 // ─────────────────────────────────────────────────────────────
 
 model User {
-  id            String               @id @default(cuid())
-  email         String               @unique
-  name          String?
-  phone         String?
-  password      String?
-  role          Role                 @default(CUSTOMER)
-  createdAt     DateTime             @default(now())
-  updatedAt     DateTime             @updatedAt
-  orders        InstantOrder[]
-  statusHistory OrderStatusHistory[]
-  resetTokens   PasswordResetToken[]
-  subscriptions Subscription[]
+  id                 String               @id @default(cuid())
+  email              String               @unique
+  name               String?
+  phone              String?
+  password           String?
+  role               Role                 @default(CUSTOMER)
+  /// Staff can be switched off without deleting them (their order history stays); an off account cannot sign in
+  isActive           Boolean              @default(true)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  orders             InstantOrder[]       @relation("CustomerOrders")
+  /// Deliveries this person (a delivery agent) has taken
+  assignedDeliveries InstantOrder[]       @relation("AssignedDeliveries")
+  statusHistory      OrderStatusHistory[]
+  resetTokens        PasswordResetToken[]
+  subscriptions      Subscription[]
 }
 
 /// One-time password reset links. Only the SHA-256 hash of the token is stored.
@@ -134,16 +138,16 @@ model MenuItem {
 
 /// Join table: maps shared MenuItems to specific Branches with local overrides
 model BranchMenuItem {
-  id                  String   @id @default(cuid())
+  id                  String    @id @default(cuid())
   branchId            String
   menuItemId          String
-  isAvailableAtBranch Boolean  @default(true)
+  isAvailableAtBranch Boolean   @default(true)
   /// "Mark Sold Out Today": item is unavailable until this moment (end of the business day), then returns on its own
   soldOutUntil        DateTime?
   /// Falls back to MenuItem.basePrice when null
-  branchPriceOverride Decimal? @db.Decimal(10, 2)
-  branch              Branch   @relation(fields: [branchId], references: [id])
-  menuItem            MenuItem @relation(fields: [menuItemId], references: [id])
+  branchPriceOverride Decimal?  @db.Decimal(10, 2)
+  branch              Branch    @relation(fields: [branchId], references: [id])
+  menuItem            MenuItem  @relation(fields: [menuItemId], references: [id])
 
   @@unique([branchId, menuItemId])
 }
@@ -173,33 +177,73 @@ model ModifierOption {
 // ─────────────────────────────────────────────────────────────
 
 model InstantOrder {
-  id               String               @id @default(cuid())
-  orderNumber      String               @unique
+  id                  String               @id @default(cuid())
+  orderNumber         String               @unique
   /// Null for guest checkouts
-  userId           String?
-  guestName        String?
-  guestEmail       String?
-  guestPhone       String?
-  branchId         String
-  fulfillmentType  FulfillmentType
-  deliveryAddress  String?
+  userId              String?
+  guestName           String?
+  guestEmail          String?
+  guestPhone          String?
+  branchId            String
+  fulfillmentType     FulfillmentType
+  deliveryAddress     String?
   /// Snapshot of the table's label at order time (stays correct if the table is renamed or removed later)
-  tableNumber      String?
-  tableId          String?
-  table            DiningTable?         @relation(fields: [tableId], references: [id])
-  paymentStatus    PaymentStatus        @default(PENDING)
-  status           FulfillmentStatus    @default(AWAITING_PAYMENT)
-  totalAmount      Decimal              @db.Decimal(10, 2)
+  tableNumber         String?
+  tableId             String?
+  table               DiningTable?         @relation(fields: [tableId], references: [id])
+  paymentStatus       PaymentStatus        @default(PENDING)
+  status              FulfillmentStatus    @default(AWAITING_PAYMENT)
+  totalAmount         Decimal              @db.Decimal(10, 2)
   /// @unique prevents duplicate webhook processing
-  paymentReference String?              @unique
+  paymentReference    String?              @unique
   /// Set when this order was generated from a meal-prep subscription cycle
-  subscriptionCycleId String?           @unique
-  createdAt        DateTime             @default(now())
-  updatedAt        DateTime             @updatedAt
-  user             User?                @relation(fields: [userId], references: [id])
-  branch           Branch               @relation(fields: [branchId], references: [id])
-  items            InstantOrderItem[]
-  statusHistory    OrderStatusHistory[]
+  subscriptionCycleId String?              @unique
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  user                User?                @relation("CustomerOrders", fields: [userId], references: [id])
+  /// The delivery agent responsible for this order (delivery orders only). Null = not taken yet.
+  assignedAgentId     String?
+  assignedAgent       User?                @relation("AssignedDeliveries", fields: [assignedAgentId], references: [id])
+  /// Taken from the coming-soon page before the site opened
+  isPreorder          Boolean              @default(false)
+  /// A paid pre-order waits here (hidden from the kitchen) until an admin releases it on opening day
+  preorderHold        Boolean              @default(false)
+  /// "Founding order #n", given when the payment is confirmed
+  preorderNumber      Int?                 @unique
+  /// The delivery area the customer chose (pre-orders)
+  deliveryArea        String?
+  branch              Branch               @relation(fields: [branchId], references: [id])
+  items               InstantOrderItem[]
+  statusHistory       OrderStatusHistory[]
+
+  @@index([isPreorder, paymentStatus])
+}
+
+/// Someone who showed interest on the coming-soon page: saved the moment they give a name and WhatsApp number,
+/// before they pay, so a customer who gets distracted halfway is still someone we can message.
+model Lead {
+  id          String    @id @default(cuid())
+  /// "preorder" (started an order) or "event" (asked about catering)
+  source      String    @default("preorder")
+  name        String
+  /// International digits only, e.g. 2348031234567
+  whatsapp    String
+  area        String?
+  address     String?
+  /// Plain-text summary of what they had on their ticket, e.g. "2x Jollof Rice, 1x Suya"
+  cartSummary String?
+  cartTotal   Decimal?  @db.Decimal(10, 2)
+  /// Event leads: what they are planning
+  note        String?
+  /// Set once they turn the ticket into an order (it may still be unpaid)
+  orderNumber String?
+  /// Set when someone on the team has messaged them
+  contactedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([source, whatsapp])
+  @@index([createdAt])
 }
 
 /// Immutable snapshot of each line item at time of order — price edits never alter receipts
@@ -352,19 +396,19 @@ model SubscriptionItem {
 
 /// One row per scheduled delivery; links to the InstantOrder created for it
 model SubscriptionCycle {
-  id             String       @id @default(cuid())
-  subscriptionId String
-  deliveryDate   DateTime
-  status         CycleStatus  @default(SCHEDULED)
-  amount         Decimal      @db.Decimal(10, 2)
-  orderId        String?      @unique
+  id               String       @id @default(cuid())
+  subscriptionId   String
+  deliveryDate     DateTime
+  status           CycleStatus  @default(SCHEDULED)
+  amount           Decimal      @db.Decimal(10, 2)
+  orderId          String?      @unique
   /// Paystack reference of the successful charge for this cycle
-  paymentReference String?    @unique
-  failureReason  String?
+  paymentReference String?      @unique
+  failureReason    String?
   /// Charge attempts so far (failed charges are retried a limited number of times)
-  attempts       Int          @default(0)
-  createdAt      DateTime     @default(now())
-  subscription   Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  attempts         Int          @default(0)
+  createdAt        DateTime     @default(now())
+  subscription     Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
 
   @@unique([subscriptionId, deliveryDate])
 }

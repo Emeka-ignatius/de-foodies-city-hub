@@ -1,0 +1,150 @@
+/**
+ * WhatsApp helpers. We use plain click-to-chat links (wa.me): no Meta approval or API needed, and the same
+ * links work on a phone and on WhatsApp Web. Nothing here sends a message by itself; a person taps Send.
+ */
+
+/**
+ * Turns whatever a customer typed into international digits (no plus), or null if it can't be a real number.
+ * "0803 123 4567", "+234 803 123 4567" and "2348031234567" all become "2348031234567".
+ * Numbers from other countries are accepted when they start with + or 00 (family abroad ordering for home).
+ */
+export function normalizePhone(input: string): string | null {
+  const raw = (input ?? "").trim();
+  if (!raw) return null;
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return null;
+
+  const international = raw.startsWith("+") || raw.startsWith("00");
+  const intl = raw.startsWith("00") ? digits.slice(2) : digits;
+
+  // Nigerian mobile: 234 + 10 digits starting 7, 8 or 9
+  if (/^234[789]\d{9}$/.test(intl) && (international || intl === digits)) return intl;
+  if (/^0[789]\d{9}$/.test(digits)) return `234${digits.slice(1)}`;
+  if (/^[789]\d{9}$/.test(digits)) return `234${digits}`;
+
+  // Another country, written with + or 00 (E.164 allows up to 15 digits)
+  if (international && /^[1-9]\d{7,14}$/.test(intl) && !intl.startsWith("234")) return intl;
+  return null;
+}
+
+/** A tap-to-chat link. With no phone it opens WhatsApp's contact picker (used for "share"). */
+export function waLink(phone: string | null | undefined, text: string): string {
+  const base = phone ? `https://wa.me/${phone.replace(/\D/g, "")}` : "https://wa.me/";
+  return `${base}?text=${encodeURIComponent(text)}`;
+}
+
+/** The business WhatsApp number, as digits. Empty when it hasn't been set. */
+export function businessWhatsApp(): string {
+  return (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? process.env.WHATSAPP_NUMBER ?? "").replace(/\D/g, "");
+}
+
+export function naira(n: number | string): string {
+  return `₦${Number(n).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
+}
+
+export interface OrderMessageInput {
+  name: string;
+  lines: { qty: number; title: string; extras?: string }[];
+  total: number | string;
+  address?: string | null;
+  area?: string | null;
+  foundingNumber?: number | null;
+  orderNumber?: string | null;
+}
+
+function orderLines(lines: OrderMessageInput["lines"]): string {
+  return lines.map((l) => `• ${l.qty}× ${l.title}${l.extras ? ` (${l.extras})` : ""}`).join("\n");
+}
+
+/** What the customer sends US after paying, so the order lands in our WhatsApp with everything in it. */
+export function customerOrderMessage(o: OrderMessageInput): string {
+  const details = [
+    `Total paid: ${naira(o.total)}`,
+    o.address ? `Deliver to: ${o.address}${o.area ? `, ${o.area}` : ""}` : o.area ? `Area: ${o.area}` : null,
+    o.orderNumber ? `Ref: ${o.orderNumber}` : null,
+    `Name: ${o.name}`,
+  ].filter((l): l is string => !!l);
+  return [
+    `Hi De-Foodies! 👋 ${o.foundingNumber ? `Founding order #${o.foundingNumber}` : "My pre-order"} is paid.`,
+    orderLines(o.lines),
+    details.join("\n"),
+  ].join("\n\n");
+}
+
+/** Admin → customer: confirm a paid pre-order. */
+export function confirmPaidMessage(o: { name: string; foundingNumber?: number | null; opening?: string | null }): string {
+  const first = o.name.trim().split(/\s+/)[0] || "there";
+  return [
+    `Hi ${first}! This is De-Foodies City Hub. 🎉`,
+    `Your ${o.foundingNumber ? `founding order #${o.foundingNumber}` : "pre-order"} is confirmed and paid.`,
+    o.opening ? `We deliver from opening day (${o.opening}) and will message you before we leave the kitchen.` : "We'll message you on opening day before we leave the kitchen.",
+    "Is your delivery address still correct?",
+  ].join("\n");
+}
+
+/** Admin → customer: they gave a number but never paid. */
+export function chaseUnpaidMessage(o: { name: string; cartSummary?: string | null; total?: number | string | null }): string {
+  const first = o.name.trim().split(/\s+/)[0] || "there";
+  const what = o.cartSummary ? ` (${o.cartSummary}${o.total ? `, ${naira(o.total)}` : ""})` : "";
+  return [
+    `Hi ${first}! This is De-Foodies City Hub. 👋`,
+    `You started a pre-order${what} but it isn't paid yet. Still want it? I can hold your spot, or help if the payment gave you trouble.`,
+  ].join("\n");
+}
+
+/** Admin → someone who asked about an event. */
+export function eventFollowUpMessage(o: { name: string; note?: string | null }): string {
+  const first = o.name.trim().split(/\s+/)[0] || "there";
+  return [
+    `Hi ${first}! This is De-Foodies City Hub. 👋`,
+    o.note ? `Thanks for telling us about your event ("${o.note.slice(0, 120)}").` : "Thanks for telling us about your event.",
+    "How many people are you feeding, and what date?",
+  ].join("\n");
+}
+
+export interface SoupMessageInput {
+  name: string;
+  soup: string;
+  where: "home" | "delivery";
+  people?: string;
+  area?: string;
+  note?: string;
+}
+
+/** Customer → us: a made-to-order soup request. */
+export function soupRequestMessage(o: SoupMessageInput): string {
+  return [
+    `Hi De-Foodies! 👋 I'd like ${o.soup} soup, made to order.`,
+    [
+      o.where === "home" ? "Please come and cook at my home." : "Please cook at yours and deliver to me.",
+      o.people ? `For: ${o.people} people` : null,
+      o.area ? `Area: ${o.area}` : null,
+      o.note ? `How I like it: ${o.note}` : null,
+      `Name: ${o.name}`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    "Please send me the market list.",
+  ].join("\n\n");
+}
+
+/** Admin → someone who asked for a soup. */
+export function soupFollowUpMessage(o: { name: string; note?: string | null }): string {
+  const first = o.name.trim().split(/\s+/)[0] || "there";
+  return [
+    `Hi ${first}! This is De-Foodies City Hub. 👋`,
+    o.note ? `We got your soup request: ${o.note.slice(0, 160)}.` : "We got your soup request.",
+    "We're putting together your market list. When would you like it cooked?",
+  ].join("\n");
+}
+
+/** Customer → friends: the share message for a WhatsApp status or chat. */
+export function shareMessage(url: string, foundingNumber?: number | null): string {
+  return [
+    foundingNumber
+      ? `I'm Founding Customer #${foundingNumber} at De-Foodies City Hub 🍲`
+      : "I just pre-ordered from De-Foodies City Hub 🍲",
+    "Authentic Nigerian food, delivered. Order before they open:",
+    url,
+  ].join("\n");
+}

@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const metadata = {
   title: "De-Foodies City Hub — Order Authentic Nigerian Food Online",
   description:
-    "Browse our full menu of Jollof Rice, Egusi Soup, Suya, and more. Fast delivery, pickup, and dine-in. Start your order today.",
+    "Browse our full menu of jollof, fried and coconut rice, spaghetti, proteins and extras. Fast delivery, pickup, and dine-in. Start your order today.",
 };
 
 export default async function Home() {

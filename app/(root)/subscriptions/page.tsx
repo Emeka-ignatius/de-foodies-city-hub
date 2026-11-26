@@ -40,7 +40,7 @@ export default async function SubscriptionsPage({
   return (
     <>
       {!live && (
-        <div className="text-center text-xs font-bold py-2" style={{ background: "#CCC460", color: "#121212" }}>
+        <div className="text-center text-xs font-bold py-2" style={{ background: "#CCC460", color: "#2A0505" }}>
           Preview only: customers see &ldquo;Coming soon&rdquo; until you release this in Feature Releases.
         </div>
       )}

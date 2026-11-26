@@ -7,6 +7,11 @@ import { SEED_MENU } from "../constants/seed-menu";
 const BRANCH_ID = "br_1";
 
 async function main() {
+  if (process.env.NODE_ENV === "production") {
+    // The demo menu and @defoodies.test logins must never reach a real database.
+    throw new Error("db:seed is for development only. For a real database run: pnpm db:bootstrap");
+  }
+
   const branch = await db.branch.upsert({
     where: { id: BRANCH_ID },
     update: {},
@@ -91,9 +96,6 @@ async function main() {
 
   // Staff accounts for local/dev testing. Set SEED_STAFF_PASSWORD; refuses to run in production without it.
   const password = process.env.SEED_STAFF_PASSWORD;
-  if (!password && process.env.NODE_ENV === "production") {
-    throw new Error("SEED_STAFF_PASSWORD is required in production");
-  }
   const hash = await bcrypt.hash(password ?? "ChangeMe123!", 10);
   const staff: { email: string; name: string; role: Role }[] = [
     {

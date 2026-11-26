@@ -1,170 +1,98 @@
 import type { BentoMenuItem } from "../components/bento/BentoCard";
 
-/** Single source of truth for the starter catalog: used by prisma/seed.ts and as the pre-seed UI fallback. */
+/**
+ * The De-Foodies City Hub menu, as printed on the food menu flyer.
+ * Used by `pnpm db:menu` (loads it into a real database), by prisma/seed.ts, and as the fallback when the database
+ * can't be reached. Once loaded, prices and photos are changed in the admin (/admin/catalog), not here.
+ * Soups are not here on purpose: they are cooked to order and priced per request.
+ */
+export const MENU_CATEGORY_LIST = [
+  { slug: "combos", name: "Combos", order: 0 },
+  { slug: "rice", name: "Rice", order: 1 },
+  { slug: "spaghetti", name: "Spaghetti", order: 2 },
+  { slug: "protein", name: "Protein", order: 3 },
+  { slug: "extras", name: "Extras", order: 4 },
+] as const;
+
+type Slug = (typeof MENU_CATEGORY_LIST)[number]["slug"];
+
+function dish(id: string, title: string, price: number, category: Slug, description = ""): BentoMenuItem {
+  const cat = MENU_CATEGORY_LIST.find((c) => c.slug === category)!;
+  return {
+    id,
+    title,
+    description,
+    basePrice: price.toFixed(2),
+    imageUrl: `/menu/${id}.jpg`,
+    isAvailable: true,
+    isFeatured: false,
+    isCombo: false,
+    category: { name: cat.name, slug: cat.slug },
+  };
+}
+
+const PER_SCOOP = "Price is for one scoop.";
+
+/** A required "pick one" list. Each extra is the difference from the cheapest option, which is in the base price. */
+function pickOne(comboId: string, key: string, label: string, options: [name: string, extra: number][]) {
+  return {
+    id: `${comboId}-${key}`,
+    name: label,
+    isRequired: true,
+    options: options.map(([name, extra], i) => ({ id: `${comboId}-${key}-${i}`, name, priceDelta: extra.toFixed(2) })),
+  };
+}
+
+// White rice ₦500, jollof ₦600, fried ₦800, coconut ₦1,000 a scoop.
+const rice = (comboId: string, scoops: number) =>
+  pickOne(comboId, "rice", "Choose your rice", [
+    ["White Rice", 0],
+    ["Jollof Rice", 100 * scoops],
+    ["Fried Rice", 300 * scoops],
+    ["Coconut Rice", 500 * scoops],
+  ]);
+
+function combo(id: string, title: string, price: number, description: string, modifierGroups: BentoMenuItem["modifierGroups"]): BentoMenuItem {
+  return { ...dish(id, title, price, "combos", description), isCombo: true, modifierGroups };
+}
+
 export const SEED_MENU: BentoMenuItem[] = [
-  {
-    id: "seed-combo-1",
-    title: "Ofada Feast Combo",
-    description:
-      "1 portion Ofada rice, 1L Ayamase (green pepper) stew, 2pcs assorted meat, fried plantain (dodo), and chilled zobo.",
-    basePrice: "6500.00",
-    imageUrl: "https://images.unsplash.com/photo-1604329760661-e71dc83f8f26?auto=format&fit=crop&w=800&q=80",
-    isAvailable: true,
-    isFeatured: true,
-    isCombo: true,
-    prepTimeMinutes: 15,
-    unit: "Combo",
-    category: { name: "Combos & Feasts", slug: "combos-feasts" },
-    modifierGroups: [
-      {
-        id: "seed-grp-1",
-        name: "Spice Level",
-        isRequired: true,
-        options: [
-          { id: "seed-opt-1", name: "Standard Smoky", priceDelta: "0.00" },
-          { id: "seed-opt-2", name: "Extra Fiery Ayamase", priceDelta: "500.00" },
-        ],
-      },
-    ],
-  },
-  {
-    id: "seed-quick-1",
-    title: "Egusi Soup",
-    description:
-      "Rich melon seed soup cooked with palm oil, stockfish, ground crayfish, and leafy vegetables.",
-    basePrice: "2500.00",
-    imageUrl: "https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=600&q=80",
-    isAvailable: true,
-    isFeatured: true,
-    isCombo: false,
-    prepTimeMinutes: 20,
-    unit: "Liter",
-    category: { name: "Soups & Stews", slug: "soups-stews" },
-  },
-  {
-    id: "seed-quick-2",
-    title: "Smoky Party Jollof Rice",
-    description:
-      "Authentic firewood smoky Jollof rice simmered in rich tomato and red pepper base.",
-    basePrice: "3000.00",
-    imageUrl: "https://images.unsplash.com/photo-1512058564366-18510be2db19?auto=format&fit=crop&w=600&q=80",
-    isAvailable: true,
-    isFeatured: true,
-    isCombo: false,
-    prepTimeMinutes: 15,
-    unit: "Plate",
-    category: { name: "Rice Dishes", slug: "rice-dishes" },
-  },
-  {
-    id: "seed-quick-3",
-    title: "Prime Beef Suya Skewers",
-    description:
-      "Tender prime beef suya skewers spiced with Kano yaji pepper, sliced onions, and fresh tomatoes.",
-    basePrice: "4500.00",
-    imageUrl: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=600&q=80",
-    isAvailable: true,
-    isFeatured: true,
-    isCombo: false,
-    prepTimeMinutes: 25,
-    unit: "Portion",
-    category: { name: "Proteins", slug: "proteins" },
-  },
-  {
-    id: "seed-quick-4",
-    title: "Pounded Yam",
-    description:
-      "Smooth, stretchy traditional pounded yam wrap — the perfect pairing for Egusi or Efo Riro.",
-    basePrice: "800.00",
-    imageUrl: "https://images.unsplash.com/photo-1589302168068-964664d93dc0?auto=format&fit=crop&w=600&q=80",
-    isAvailable: true,
-    isFeatured: true,
-    isCombo: false,
-    prepTimeMinutes: 10,
-    unit: "Wrap",
-    category: { name: "Swallow", slug: "swallow" },
-  },
-  {
-    id: "seed-exp-1",
-    title: "Efo Riro (Rich Vegetable Stew)",
-    description:
-      "Traditional Yoruba spinach stew cooked with locust beans (iru), smoked fish, and assorted meat.",
-    basePrice: "3200.00",
-    imageUrl: "https://images.unsplash.com/photo-1574484284002-952d92456975?auto=format&fit=crop&w=600&q=80",
-    isAvailable: true,
-    isFeatured: false,
-    isCombo: false,
-    prepTimeMinutes: 20,
-    unit: "Liter",
-    category: { name: "Soups & Stews", slug: "soups-stews" },
-  },
-  {
-    id: "seed-exp-2",
-    title: "Crispy Fried Chicken Wings (8pcs)",
-    description:
-      "Golden double-crunch wings tossed in spicy pepper sauce or honey garlic glaze.",
-    basePrice: "5000.00",
-    imageUrl: "https://images.unsplash.com/photo-1567620832903-9fc6debc209f?auto=format&fit=crop&w=600&q=80",
-    isAvailable: true,
-    isFeatured: false,
-    isCombo: false,
-    prepTimeMinutes: 20,
-    unit: "Portion",
-    category: { name: "Proteins", slug: "proteins" },
-  },
-  {
-    id: "seed-exp-3",
-    title: "Abula Special (Amala & Gbegiri/Ewedu)",
-    description:
-      "Velvety black Amala served with traditional Gbegiri (bean soup), Ewedu, assorted beef, and ponmo.",
-    basePrice: "4800.00",
-    imageUrl: "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=600&q=80",
-    isAvailable: false, // Demonstrates Sold Out state exactly as required
-    isFeatured: false,
-    isCombo: false,
-    prepTimeMinutes: 20,
-    unit: "Portion",
-    category: { name: "Swallow", slug: "swallow" },
-  },
-  {
-    id: "seed-exp-4",
-    title: "Chilled Zobo Infusion",
-    description:
-      "Refreshing hibiscus tea brewed with ginger, cloves, and pineapple juice.",
-    basePrice: "1200.00",
-    imageUrl: "https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=600&q=80",
-    isAvailable: true,
-    isFeatured: false,
-    isCombo: false,
-    prepTimeMinutes: 5,
-    unit: "Liter",
-    category: { name: "Drinks", slug: "drinks" },
-  },
-  {
-    id: "seed-exp-5",
-    title: "Fried Plantain (Dodo Portion)",
-    description:
-      "Sweet, golden-ripened fried plantains cut into thick tender slices.",
-    basePrice: "1500.00",
-    imageUrl: "https://images.unsplash.com/photo-1528735602780-2552fd46c7af?auto=format&fit=crop&w=600&q=80",
-    isAvailable: true,
-    isFeatured: false,
-    isCombo: false,
-    prepTimeMinutes: 10,
-    unit: "Portion",
-    category: { name: "Sides", slug: "sides" },
-  },
-  {
-    id: "seed-exp-6",
-    title: "Peppered Moi-Moi Leaf Special",
-    description:
-      "Steamed savory bean pudding infused with tatashe pepper, crayfish, and boiled eggs.",
-    basePrice: "1800.00",
-    imageUrl: "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80",
-    isAvailable: true,
-    isFeatured: false,
-    isCombo: false,
-    prepTimeMinutes: 15,
-    unit: "Wrap",
-    category: { name: "Sides", slug: "sides" },
-  },
+  // Each starting price is exactly the flyer prices added up. Change them in /admin/catalog to offer a discount.
+  combo("combo-rice-stew", "Rice, Stew & Plantain Combo", 3000, "2 scoops of rice, stew and plantain.", [rice("combo-rice-stew", 2)]),
+  combo("combo-rice-chicken", "Rice & Chicken Combo", 3000, "2 scoops of rice, chicken and plantain.", [
+    rice("combo-rice-chicken", 2),
+    pickOne("combo-rice-chicken", "protein", "Choose your chicken", [
+      ["Chicken Drumstick", 0],
+      ["Chicken Thigh", 2500],
+    ]),
+  ]),
+  combo("combo-spaghetti", "Spaghetti Combo", 4900, "Spaghetti with your choice of protein, an egg and plantain.", [
+    pickOne("combo-spaghetti", "protein", "Choose your protein", [
+      ["With Drumstick", 0],
+      ["With Chicken Thigh", 2500],
+      ["With Turkey", 3000],
+    ]),
+  ]),
+  combo("combo-turkey-feast", "Turkey Rice Feast", 8000, "3 scoops of rice, turkey, plantain and salad.", [rice("combo-turkey-feast", 3)]),
+
+  dish("jollof-rice", "Jollof Rice (scoop)", 600, "rice", PER_SCOOP),
+  dish("fried-rice", "Fried Rice (scoop)", 800, "rice", PER_SCOOP),
+  dish("white-rice", "White Rice (scoop)", 500, "rice", PER_SCOOP),
+  dish("coconut-rice", "Coconut Rice (scoop)", 1000, "rice", PER_SCOOP),
+
+  dish("spaghetti-drumstick", "Spaghetti with Drumstick", 4000, "spaghetti"),
+  dish("spaghetti-chicken-thigh", "Spaghetti with Chicken Thigh", 6500, "spaghetti"),
+  dish("spaghetti-turkey", "Spaghetti with Turkey", 7000, "spaghetti"),
+  dish("spaghetti", "Spaghetti", 2500, "spaghetti"),
+
+  dish("chicken-drumstick", "Chicken Drumstick", 1500, "protein"),
+  dish("chicken-thigh", "Chicken Thigh", 4000, "protein"),
+  dish("turkey", "Turkey", 5000, "protein"),
+  dish("beef", "Beef", 500, "protein"),
+  dish("eggs", "Eggs", 400, "protein"),
+  dish("sausage", "Sausage", 500, "protein"),
+
+  dish("plantain", "Plantain", 500, "extras"),
+  dish("salad", "Salad", 1000, "extras"),
+  dish("stew", "Stew", 1500, "extras"),
 ];

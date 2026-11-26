@@ -14,7 +14,7 @@ export default async function FeaturesPage() {
         <h1 className="text-2xl font-black text-white">System admins only</h1>
         <p className="mt-2 text-sm text-neutral-400">
           Releasing features to the public is restricted to system admins.{" "}
-          <Link href="/admin" className="text-[#D1B3FF] underline">
+          <Link href="/admin" className="text-[#F29F05] underline">
             Back to overview
           </Link>
         </p>

@@ -56,7 +56,7 @@ export const FeatureToggles: React.FC<{ flags: Flag[] }> = ({ flags: initial }) 
             disabled={busy === f.key}
             onClick={() => toggle(f)}
             className={`shrink-0 px-5 py-2.5 rounded-xl text-sm font-extrabold disabled:opacity-50 ${
-              f.enabled ? "bg-neutral-800 text-white hover:bg-neutral-700" : "bg-[#D1B3FF] text-[#121212] hover:bg-[#B388FF]"
+              f.enabled ? "bg-neutral-800 text-white hover:bg-neutral-700" : "bg-[#F29F05] text-[#2A0505] hover:bg-[#D98C00]"
             }`}
           >
             {f.enabled ? "Switch off" : "Release"}

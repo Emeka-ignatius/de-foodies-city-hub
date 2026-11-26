@@ -2,6 +2,7 @@
 
 import React, { useTransition } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { homeForRole } from "@/lib/roles";
@@ -51,7 +52,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header
       className="
-        glass border-b border-[var(--glass-border)]
+        theme-maroon border-b border-[var(--glass-border)]
         sticky top-0 z-50
         w-full
       "
@@ -62,27 +63,14 @@ export const Navbar: React.FC<NavbarProps> = ({
           href="/"
           className="flex items-center gap-2.5 shrink-0 group"
           aria-label="De-Foodies City Hub — home">
-          {/* Logo mark */}
-          <div
-            className="
-              h-8 w-8 rounded-lg flex items-center justify-center
-              font-heading font-black text-sm
-              transition-transform duration-200 group-hover:scale-105
-            "
-            style={{
-              background: "var(--brand-primary)",
-              color: "var(--brand-on-primary)",
-            }}
-            aria-hidden="true">
-            DF
-          </div>
-          {/* Wordmark */}
-          <span
-            className="font-heading font-bold text-base leading-none tracking-tight hidden sm:block"
-            style={{ color: "var(--brand-on-surface)" }}>
-            De-Foodies{" "}
-            <span style={{ color: "var(--brand-primary)" }}>City Hub</span>
-          </span>
+          <Image
+            src="/assets/de-foodies-logo-trimmed.png"
+            alt="De-Foodies City Hub"
+            width={240}
+            height={109}
+            priority
+            className="h-11 w-auto transition-transform duration-200 group-hover:scale-105"
+          />
         </Link>
 
         {/* ── Primary Nav Tabs ── */}

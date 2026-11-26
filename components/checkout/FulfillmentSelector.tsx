@@ -43,6 +43,8 @@ interface Props {
   branches: BranchOption[];
   /** Tables at the chosen branch; null while loading */
   tables: TableOption[] | null;
+  /** Which ways of ordering are switched on; with only one, the picker is hidden */
+  allowedTypes: FulfillmentType[];
 }
 
 const TABS: { id: FulfillmentType; label: string }[] = [
@@ -135,6 +137,7 @@ export const FulfillmentSelector: React.FC<Props> = ({
   errors,
   branches,
   tables,
+  allowedTypes,
 }) => {
   const setType = (type: FulfillmentType) =>
     onChange({ ...value, type });
@@ -174,14 +177,14 @@ export const FulfillmentSelector: React.FC<Props> = ({
         How would you like your order?
       </h3>
 
-      {/* Segmented tabs */}
-      <div
+      {/* Segmented tabs (hidden when delivery is the only option) */}
+      {allowedTypes.length > 1 && <div
         className="flex rounded-xl p-1 mb-5"
         style={{ background: "var(--brand-surface-high)" }}
         role="tablist"
         aria-label="Fulfillment type"
       >
-        {TABS.map((tab) => {
+        {TABS.filter((t) => allowedTypes.includes(t.id)).map((tab) => {
           const isActive = value.type === tab.id;
           return (
             <button
@@ -202,7 +205,7 @@ export const FulfillmentSelector: React.FC<Props> = ({
             </button>
           );
         })}
-      </div>
+      </div>}
 
       {/* ── Delivery fields ── */}
       {value.type === "DELIVERY" && (

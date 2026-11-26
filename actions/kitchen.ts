@@ -3,8 +3,10 @@
 import { FulfillmentStatus } from "@prisma/client";
 import { auth } from "../auth";
 import { db } from "../lib/db";
+import { guard, UserFacingError } from "../lib/action-result";
 import {
   changeOrderStatus,
+  claimDelivery,
   listDeliveryOrders,
   listKitchenOrders,
   reportDeliveryIssue,
@@ -12,23 +14,54 @@ import {
 
 const DELIVERY_ROLES = ["DELIVERY_AGENT", "ADMIN", "SYSTEM_ADMIN"];
 
+/** Staff-facing failures that should reach the screen as readable text (production hides thrown messages). */
+function friendly(err: unknown): never {
+  const msg = err instanceof Error ? err.message : "";
+  if (msg.includes("isn't assigned to you")) throw new UserFacingError("This delivery isn't assigned to you. Take it first.");
+  if (msg.includes("already took")) throw new UserFacingError("Someone else already took this delivery.");
+  if (msg.includes("updated by someone else")) throw new UserFacingError("Someone else just updated this order. Refreshing…");
+  if (msg.includes("cannot move order")) throw new UserFacingError("You can't make that change to this order.");
+  if (msg.includes("not been paid")) throw new UserFacingError("This order hasn't been paid yet.");
+  throw err;
+}
+
 export async function getDeliveryQueueAction() {
   const session = await auth();
   if (!session?.user || !DELIVERY_ROLES.includes(session.user.role)) throw new Error("Unauthorized");
-  return listDeliveryOrders();
+  return listDeliveryOrders({ id: session.user.id, role: session.user.role });
+}
+
+export async function claimDeliveryAction(orderId: string) {
+  return guard(async () => {
+    const session = await auth();
+    if (!session?.user || session.user.role !== "DELIVERY_AGENT") throw new UserFacingError("Only delivery agents can take deliveries.");
+    try {
+      await claimDelivery(session.user.id, orderId);
+    } catch (err) {
+      friendly(err);
+    }
+  });
 }
 
 export async function reportDeliveryIssueAction(orderId: string, reason: string) {
-  const session = await auth();
-  if (!session?.user || !DELIVERY_ROLES.includes(session.user.role)) throw new Error("Unauthorized");
-  if (!reason.trim()) throw new Error("Please describe the issue");
-  await reportDeliveryIssue({ orderId, userId: session.user.id, reason });
+  return guard(async () => {
+    const session = await auth();
+    if (!session?.user || !DELIVERY_ROLES.includes(session.user.role)) throw new UserFacingError("You can't report issues.");
+    if (!reason.trim()) throw new UserFacingError("Please describe the issue.");
+    await reportDeliveryIssue({ orderId, userId: session.user.id, reason });
+  });
 }
 
 export async function advanceOrderStatusAction(orderId: string, to: FulfillmentStatus) {
-  const session = await auth();
-  if (!session?.user) throw new Error("Not authenticated");
-  return changeOrderStatus({ orderId, to, role: session.user.role, userId: session.user.id });
+  return guard(async () => {
+    const session = await auth();
+    if (!session?.user) throw new UserFacingError("Please sign in again.");
+    try {
+      return await changeOrderStatus({ orderId, to, role: session.user.role, userId: session.user.id });
+    } catch (err) {
+      friendly(err);
+    }
+  });
 }
 
 export async function getKitchenQueueAction() {

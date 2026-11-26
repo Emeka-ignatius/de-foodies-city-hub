@@ -83,7 +83,7 @@ export const BranchMenuTable: React.FC<Props> = ({ branchId, rows: initial }) =>
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search dishes or categories"
           aria-label="Search dishes"
-          className="h-10 w-full sm:w-72 px-3 rounded-lg bg-neutral-950 border border-neutral-700 text-white text-sm focus:outline-none focus:border-[#D1B3FF]"
+          className="h-10 w-full sm:w-72 px-3 rounded-lg bg-neutral-950 border border-neutral-700 text-white text-sm focus:outline-none focus:border-[#F29F05]"
         />
         <label className="flex items-center gap-2 text-xs text-neutral-300">
           <input type="checkbox" checked={onlyIssues} onChange={(e) => setOnlyIssues(e.target.checked)} />
@@ -136,8 +136,8 @@ export const BranchMenuTable: React.FC<Props> = ({ branchId, rows: initial }) =>
                       onChange={(e) => setDraft((d) => ({ ...d, [r.id]: e.target.value }))}
                       onBlur={() => draft[r.id] !== undefined && savePrice(r)}
                       onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-                      className={`h-9 w-28 px-2 rounded-lg bg-neutral-950 border text-sm tabular-nums focus:outline-none focus:border-[#D1B3FF] ${
-                        r.override !== null ? "border-[#D1B3FF] text-[#D1B3FF]" : "border-neutral-700 text-white"
+                      className={`h-9 w-28 px-2 rounded-lg bg-neutral-950 border text-sm tabular-nums focus:outline-none focus:border-[#F29F05] ${
+                        r.override !== null ? "border-[#F29F05] text-[#F29F05]" : "border-neutral-700 text-white"
                       }`}
                     />
                   </td>
@@ -154,7 +154,7 @@ export const BranchMenuTable: React.FC<Props> = ({ branchId, rows: initial }) =>
                         )
                       }
                       className={`h-6 w-11 rounded-full transition-colors relative disabled:opacity-50 ${
-                        r.availableAtBranch ? "bg-[#D1B3FF]" : "bg-neutral-700"
+                        r.availableAtBranch ? "bg-[#F29F05]" : "bg-neutral-700"
                       }`}
                     >
                       <span

@@ -209,7 +209,7 @@ export const MealPrepBuilder: React.FC<Props> = ({ plan, userEmail, paystackPubl
               <section className="rounded-2xl p-6" style={card}>
                 <div className="flex items-center justify-between mb-5">
                   <h2 className="font-heading font-bold text-lg" style={strong}>1. Meals per Week</h2>
-                  <span className="text-[11px] font-bold px-2.5 py-1 rounded-full" style={{ background: "rgba(209,179,255,0.2)", color: "var(--brand-primary)" }}>Step 1 of 3</span>
+                  <span className="text-[11px] font-bold px-2.5 py-1 rounded-full" style={{ background: "rgba(242,159,5,0.2)", color: "var(--brand-primary)" }}>Step 1 of 3</span>
                 </div>
                 <div className="grid grid-cols-3 gap-3">
                   {plan.tiers.map((t) => {
@@ -227,7 +227,7 @@ export const MealPrepBuilder: React.FC<Props> = ({ plan, userEmail, paystackPubl
                         }}
                       >
                         {t.isPopular && (
-                          <span className="absolute -top-2 text-[9px] font-black uppercase px-2 py-0.5 rounded-full" style={{ background: "#CCC460", color: "#121212" }}>Popular</span>
+                          <span className="absolute -top-2 text-[9px] font-black uppercase px-2 py-0.5 rounded-full" style={{ background: "#CCC460", color: "#2A0505" }}>Popular</span>
                         )}
                         <span className="text-2xl font-extrabold" style={strong}>{t.mealsPerWeek}</span>
                         <span className="text-xs font-semibold" style={muted}>Meals</span>
@@ -301,7 +301,7 @@ export const MealPrepBuilder: React.FC<Props> = ({ plan, userEmail, paystackPubl
             <section className="rounded-2xl p-6" style={card}>
               <div className="flex items-center justify-between mb-2">
                 <h2 className="font-heading font-bold text-lg" style={strong}>3. Choose Your Meals</h2>
-                <span className="text-[11px] font-bold px-2.5 py-1 rounded-full" style={{ background: "rgba(209,179,255,0.2)", color: "var(--brand-primary)" }}>Step 3 of 3</span>
+                <span className="text-[11px] font-bold px-2.5 py-1 rounded-full" style={{ background: "rgba(242,159,5,0.2)", color: "var(--brand-primary)" }}>Step 3 of 3</span>
               </div>
               <p className="text-sm mb-5" style={muted}>
                 Pick <strong style={strong}>{needed}</strong> meals for each delivery. You&apos;ve chosen{" "}

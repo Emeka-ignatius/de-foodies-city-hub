@@ -1,15 +1,13 @@
 "use server";
 
-import { createHash, randomBytes } from "crypto";
 import { z } from "zod";
 import bcrypt from "bcryptjs";
 import { db } from "../lib/db";
+import { createPasswordLink, hashToken } from "../lib/password-links";
 import { appUrl, sendPasswordResetEmail } from "../lib/mail";
 
 const TOKEN_TTL_MS = 60 * 60 * 1000; // 1 hour
 const RESEND_COOLDOWN_MS = 60 * 1000; // 1 request per minute per account
-
-const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
 const EmailSchema = z.string().email();
 const PasswordSchema = z.string().min(6, "Password must be at least 6 characters long.");
@@ -29,18 +27,7 @@ export async function requestPasswordResetAction(email: string): Promise<{ succe
   });
   if (recent) return { success: true };
 
-  const token = randomBytes(32).toString("hex");
-  await db.$transaction([
-    // Only the newest link is ever valid.
-    db.passwordResetToken.deleteMany({ where: { userId: user.id } }),
-    db.passwordResetToken.create({
-      data: {
-        userId: user.id,
-        tokenHash: hashToken(token),
-        expiresAt: new Date(Date.now() + TOKEN_TTL_MS),
-      },
-    }),
-  ]);
+  const token = await createPasswordLink(user.id, TOKEN_TTL_MS);
 
   await sendPasswordResetEmail(user.email, `${appUrl()}/reset-password?token=${token}`);
   return { success: true };

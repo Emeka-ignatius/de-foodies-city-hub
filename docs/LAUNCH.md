@@ -1,0 +1,73 @@
+# Launch checklist (online-only start)
+
+## 1. Environment variables (Vercel → Settings → Environment Variables)
+
+| Variable | What it is |
+| --- | --- |
+| `DATABASE_URL` | Production Neon connection string. Use a **separate** database from development. |
+| `AUTH_SECRET` | Long random string (`openssl rand -base64 32`). **Required**: with none set, sign-in refuses to work. |
+| `NEXT_PUBLIC_APP_URL` | Your live site, e.g. `https://defoodies.com` (used in emailed links). |
+| `PAYSTACK_SECRET_KEY` | **Live** secret key (`sk_live_…`). |
+| `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY` | **Live** public key (`pk_live_…`). |
+| `RESEND_API_KEY` | Resend API key. |
+| `MAIL_FROM` | e.g. `De-Foodies <orders@yourdomain.com>`. Needs a domain verified in Resend, otherwise emails only reach you. |
+| `BLOB_READ_WRITE_TOKEN` | Vercel → Storage → create a Blob store → connect to the project. Needed for dish photo uploads. |
+| `CRON_SECRET` | Long random string. Only needed once meal-prep subscriptions are switched on. |
+
+### Coming-soon pre-orders (all optional except the first two)
+
+While `COMING_SOON=true`, the public site is one page where people can already build an order, pay, and message you on WhatsApp.
+
+| Variable | What it does |
+| --- | --- |
+| `COMING_SOON` | `true` shows the pre-order page everywhere public. Remove it (or set `false`) on opening day. Staff can still sign in. |
+| `NEXT_PUBLIC_WHATSAPP_NUMBER` | Your business WhatsApp, digits only with country code, e.g. `2348031234567`. Without it, the "Send my order on WhatsApp" button is hidden. |
+| `PREORDER_AREAS` | Comma-separated delivery areas for the dropdown, e.g. `Ikeja,Yaba,Lekki`. Empty = customers type their area. |
+| `OPENING_NOTE` | Shown as "Opening mid-January". Leave empty to promise no date. |
+| `FOUNDING_SPOTS` | e.g. `100`. Shows a real "spots left" counter and "Founding order #n" on the stamp. Empty = no counter. |
+| `FOUNDING_PERK` | The perk in plain words, e.g. `Free delivery on your first order`. Display only: you honour it by hand. |
+| `PREORDER_ALERT_EMAIL` | Optional. Emails you each time a pre-order is paid. |
+
+**Opening day:** go to `/admin/preorders` → **Send all to the kitchen**, then remove `COMING_SOON`. Paid pre-orders sit in the "held" state until you do this, so they never clutter the kitchen screen early. To refund one, open it in Orders and cancel it.
+
+## 2. Set up the live database (once)
+
+```
+# with DATABASE_URL pointing at the PRODUCTION database
+npx prisma db push
+OWNER_EMAIL=you@example.com OWNER_NAME="Your Name" OWNER_PASSWORD="a-long-password" pnpm db:bootstrap
+pnpm db:menu
+```
+
+`db:bootstrap` creates the kitchen branch and your System Admin login. Do **not** run `db:seed` on production (it adds `@defoodies.test` logins).
+
+`db:menu` loads the food menu (`constants/seed-menu.ts`) with the photos in `public/menu/`. It is safe to run again: dishes already there keep their price and photo, so change those in `/admin/catalog`.
+
+## 3. Paystack dashboard
+
+- Settings → API Keys & Webhooks → **Webhook URL**: `https://YOUR-SITE/api/webhooks/payment`
+- Switch the account to live and complete Paystack's business verification.
+- Settings → Preferences → who pays Paystack's fee. If **customers** pay it, they are charged more than the total on their receipt (about ₦690 extra on a ₦38,480 order). Choose the business if the receipt total should be exactly what they pay.
+
+## 4. First login, in this order
+
+1. Sign in at `/login` with the owner account → `/admin`.
+2. **Dishes** (`/admin/catalog`): check the loaded menu, prices and photos.
+3. **Team** (`/admin/staff`): add kitchen staff and delivery agents (they get an email to set a password).
+4. **Overview**: make sure the branch is open.
+5. Place a real ₦ test order, follow it through kitchen → delivery, then cancel one paid order to check the refund.
+
+## 5. Switched off on purpose
+
+- **Pickup and Dine-in**: off until you have a physical space. Turn on at `/admin/features` (System Admin).
+- **Meal-prep subscriptions**: off ("Coming soon") until you release it at `/admin/features`.
+
+## Known limits
+
+- Made-to-order soups are requests, not orders: nothing is paid on the site. They appear under **Soup requests** in `/admin/preorders`. The soup form is only on the coming-soon page for now.
+- WhatsApp is click-to-chat: nothing is sent automatically. The customer taps Send on their pre-written message, and you tap "WhatsApp" next to any order or lead in `/admin/preorders`. The official WhatsApp Business API (automatic messages) needs Meta approval and can be added later.
+- Pre-orders for the same phone number replace each other while unpaid, so retrying never piles up duplicates. A pre-order is a guest order: it has no customer account.
+
+- The live stream between payment and kitchen only works inside one server process, so the kitchen and delivery screens also refresh every 10 to 30 seconds. New orders can take up to ~10 seconds to appear.
+- Dish photos must be uploaded with the Upload button (or hosted on Cloudinary/Unsplash). Other image hosts are rejected so they can't break the menu.
+- Staff accounts are not tied to a branch yet. With one kitchen that doesn't matter.

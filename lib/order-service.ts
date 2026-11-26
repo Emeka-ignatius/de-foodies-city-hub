@@ -3,6 +3,7 @@ import { db } from "./db";
 import { computePayable } from "./pricing";
 import { canRoleTransitionStatus } from "./auth-guard";
 import { publishOrderEvent } from "./order-events";
+import { startOfBusinessDay } from "./branch-availability";
 
 async function emit(orderNumber: string, type: "order.paid" | "order.status" | "order.issue") {
   const o = await db.instantOrder.findUnique({
@@ -38,7 +39,7 @@ export async function markOrderPaid(opts: {
 }) {
   const order = await db.instantOrder.findUnique({
     where: { orderNumber: opts.orderNumber },
-    select: { totalAmount: true, fulfillmentType: true },
+    select: { totalAmount: true, fulfillmentType: true, isPreorder: true, preorderHold: true },
   });
   if (!order) throw new Error(`Order ${opts.orderNumber} not found`);
 
@@ -71,7 +72,26 @@ export async function markOrderPaid(opts: {
     return updated.count;
   });
 
-  if (processed === 1) await emit(opts.orderNumber, "order.paid");
+  if (processed === 1) {
+    if (order.isPreorder) {
+      // A pre-order waits for opening day: number it and tell the owner, but keep it off the kitchen feed until released.
+      const { afterPreorderPaid } = await import("./preorder-service");
+      await afterPreorderPaid(opts.orderNumber);
+    }
+    if (!order.preorderHold) await emit(opts.orderNumber, "order.paid");
+  }
+
+  if (processed === 0) {
+    // Paid after the order was cancelled: record the money and send it back, so the customer is never left charged for nothing.
+    const late = await db.instantOrder.updateMany({
+      where: { orderNumber: opts.orderNumber, status: FulfillmentStatus.CANCELLED, paymentStatus: PaymentStatus.PENDING },
+      data: { paymentStatus: PaymentStatus.PAID, paymentReference: opts.reference },
+    });
+    if (late?.count === 1) {
+      const { refundLatePayment } = await import("./admin-orders-service");
+      await refundLatePayment(opts.orderNumber);
+    }
+  }
   return { processed };
 }
 
@@ -89,6 +109,10 @@ export async function changeOrderStatus(opts: {
   // "Out for delivery" only makes sense for delivery orders. Pickup and dine-in go READY -> DELIVERED (collected / served).
   if (opts.to === FulfillmentStatus.OUT_FOR_DELIVERY && order.fulfillmentType !== "DELIVERY") {
     throw new Error("Only delivery orders can be dispatched");
+  }
+  // A delivery agent only moves deliveries they have taken, so two riders never fight over one order.
+  if (opts.role === Role.DELIVERY_AGENT && order.assignedAgentId !== opts.userId) {
+    throw new Error("This delivery isn't assigned to you");
   }
   if (!canRoleTransitionStatus(opts.role, order.status, opts.to, order.fulfillmentType)) {
     throw new Error(`Role ${opts.role} cannot move order from ${order.status} to ${opts.to}`);
@@ -117,7 +141,7 @@ const ACTIVE_STATUSES = [
 
 export async function listKitchenOrders() {
   const rows = await db.instantOrder.findMany({
-    where: { status: { in: ACTIVE_STATUSES }, paymentStatus: PaymentStatus.PAID },
+    where: { status: { in: ACTIVE_STATUSES }, paymentStatus: PaymentStatus.PAID, preorderHold: false },
     include: { items: { select: { quantity: true } } },
     orderBy: { createdAt: "asc" },
     take: 100,
@@ -221,14 +245,22 @@ export async function listMyOrders(userId: string) {
   }));
 }
 
-export async function listDeliveryOrders() {
+/**
+ * The delivery queue for one person. A delivery agent sees deliveries that are ready and not yet taken (to claim)
+ * plus the ones they have taken; an admin sees every open delivery and who has it.
+ */
+export async function listDeliveryOrders(viewer: { id: string; role: string }) {
+  const isAgent = viewer.role === "DELIVERY_AGENT";
   const rows = await db.instantOrder.findMany({
     where: {
       fulfillmentType: "DELIVERY",
       paymentStatus: PaymentStatus.PAID,
       status: { in: [FulfillmentStatus.READY, FulfillmentStatus.OUT_FOR_DELIVERY] },
+      ...(isAgent
+        ? { OR: [{ assignedAgentId: viewer.id }, { assignedAgentId: null, status: FulfillmentStatus.READY }] }
+        : {}),
     },
-    include: { user: { select: { name: true } } },
+    include: { user: { select: { name: true } }, assignedAgent: { select: { name: true } } },
     orderBy: { updatedAt: "asc" },
     take: 50,
   });
@@ -240,7 +272,32 @@ export async function listDeliveryOrders() {
     customerName: o.guestName ?? o.user?.name ?? "Customer",
     phone: o.guestPhone ?? null,
     totalAmount: o.totalAmount.toString(),
+    // Admins can act on any delivery; a rider only on the ones they have taken.
+    mine: !isAgent || o.assignedAgentId === viewer.id,
+    /** Ready, nobody has it yet, and the viewer is a rider who can take it */
+    claimable: isAgent && o.assignedAgentId === null,
+    assignedTo: o.assignedAgent?.name ?? null,
   }));
+}
+
+/** A delivery agent takes a ready delivery. First tap wins; the loser gets a clear message. */
+export async function claimDelivery(agentId: string, orderId: string) {
+  const res = await db.instantOrder.updateMany({
+    where: {
+      id: orderId,
+      fulfillmentType: "DELIVERY",
+      paymentStatus: PaymentStatus.PAID,
+      status: FulfillmentStatus.READY,
+      assignedAgentId: null,
+    },
+    data: { assignedAgentId: agentId },
+  });
+  if (res.count === 0) throw new Error("Someone else already took this delivery");
+  const o = await db.instantOrder.findUnique({ where: { id: orderId }, select: { orderNumber: true, status: true } });
+  await db.orderStatusHistory.create({
+    data: { orderId, status: o?.status ?? FulfillmentStatus.READY, changedByUserId: agentId, note: "Delivery taken by agent" },
+  });
+  if (o) await emit(o.orderNumber, "order.status");
 }
 
 /** Flags an order for admin attention without changing its fulfillment status. */
@@ -280,8 +337,8 @@ export async function listOrdersWithIssues() {
 
 /** Headline numbers for the admin overview. Sales = items subtotal of paid, non-cancelled orders. */
 export async function getOverviewStats() {
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
+  // "Today" means today in Lagos, not the server's clock (which is UTC on most hosts).
+  const start = startOfBusinessDay();
 
   const [today, active, byStatus] = await Promise.all([
     db.instantOrder.aggregate({
@@ -294,11 +351,11 @@ export async function getOverviewStats() {
       _sum: { totalAmount: true },
     }),
     db.instantOrder.count({
-      where: { paymentStatus: PaymentStatus.PAID, status: { in: ACTIVE_STATUSES } },
+      where: { paymentStatus: PaymentStatus.PAID, status: { in: ACTIVE_STATUSES }, preorderHold: false },
     }),
     db.instantOrder.groupBy({
       by: ["status"],
-      where: { paymentStatus: PaymentStatus.PAID, status: { in: ACTIVE_STATUSES } },
+      where: { paymentStatus: PaymentStatus.PAID, status: { in: ACTIVE_STATUSES }, preorderHold: false },
       _count: true,
     }),
   ]);

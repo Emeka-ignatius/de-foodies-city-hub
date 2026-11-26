@@ -48,8 +48,8 @@ function SignUpForm() {
 
   return (
     <div>
-      <h2 className="text-xl font-bold text-white mb-1">Create Account</h2>
-      <p className="text-xs text-neutral-400 mb-6">
+      <h2 className="text-xl font-bold text-[var(--brand-on-surface)] mb-1">Create Account</h2>
+      <p className="text-xs text-[var(--brand-secondary-text)] mb-6">
         Join De-Foodies City Hub for instant orders and seamless checkout.
       </p>
 
@@ -63,7 +63,7 @@ function SignUpForm() {
         <div>
           <label
             htmlFor="name"
-            className="block text-xs font-semibold text-neutral-300 uppercase tracking-wider mb-1"
+            className="block text-xs font-semibold text-[var(--brand-secondary-text)] uppercase tracking-wider mb-1"
           >
             Full Name
           </label>
@@ -74,14 +74,14 @@ function SignUpForm() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="John Doe"
-            className="h-10 px-3.5 py-2.5 rounded-xl bg-neutral-950/80 border border-[var(--glass-border)] text-white placeholder:text-neutral-600 text-sm focus-visible:ring-[#D1B3FF] focus-visible:border-[#D1B3FF]"
+            className="h-10 px-3.5 py-2.5 rounded-xl bg-[var(--brand-surface-high)] border border-[var(--glass-border)] text-[var(--brand-on-surface)] placeholder:text-[var(--brand-secondary-text)]/60 text-sm focus-visible:ring-[#F29F05] focus-visible:border-[#F29F05]"
           />
         </div>
 
         <div>
           <label
             htmlFor="email"
-            className="block text-xs font-semibold text-neutral-300 uppercase tracking-wider mb-1"
+            className="block text-xs font-semibold text-[var(--brand-secondary-text)] uppercase tracking-wider mb-1"
           >
             Email Address
           </label>
@@ -92,14 +92,14 @@ function SignUpForm() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="h-10 px-3.5 py-2.5 rounded-xl bg-neutral-950/80 border border-[var(--glass-border)] text-white placeholder:text-neutral-600 text-sm focus-visible:ring-[#D1B3FF] focus-visible:border-[#D1B3FF]"
+            className="h-10 px-3.5 py-2.5 rounded-xl bg-[var(--brand-surface-high)] border border-[var(--glass-border)] text-[var(--brand-on-surface)] placeholder:text-[var(--brand-secondary-text)]/60 text-sm focus-visible:ring-[#F29F05] focus-visible:border-[#F29F05]"
           />
         </div>
 
         <div>
           <label
             htmlFor="phone"
-            className="block text-xs font-semibold text-neutral-300 uppercase tracking-wider mb-1"
+            className="block text-xs font-semibold text-[var(--brand-secondary-text)] uppercase tracking-wider mb-1"
           >
             Phone Number (Optional)
           </label>
@@ -109,14 +109,14 @@ function SignUpForm() {
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="+234 800 000 0000"
-            className="h-10 px-3.5 py-2.5 rounded-xl bg-neutral-950/80 border border-[var(--glass-border)] text-white placeholder:text-neutral-600 text-sm focus-visible:ring-[#D1B3FF] focus-visible:border-[#D1B3FF]"
+            className="h-10 px-3.5 py-2.5 rounded-xl bg-[var(--brand-surface-high)] border border-[var(--glass-border)] text-[var(--brand-on-surface)] placeholder:text-[var(--brand-secondary-text)]/60 text-sm focus-visible:ring-[#F29F05] focus-visible:border-[#F29F05]"
           />
         </div>
 
         <div>
           <label
             htmlFor="password"
-            className="block text-xs font-semibold text-neutral-300 uppercase tracking-wider mb-1"
+            className="block text-xs font-semibold text-[var(--brand-secondary-text)] uppercase tracking-wider mb-1"
           >
             Password
           </label>
@@ -128,14 +128,14 @@ function SignUpForm() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             placeholder="At least 6 characters"
-            className="h-10 px-3.5 py-2.5 rounded-xl bg-neutral-950/80 border border-[var(--glass-border)] text-white placeholder:text-neutral-600 text-sm focus-visible:ring-[#D1B3FF] focus-visible:border-[#D1B3FF]"
+            className="h-10 px-3.5 py-2.5 rounded-xl bg-[var(--brand-surface-high)] border border-[var(--glass-border)] text-[var(--brand-on-surface)] placeholder:text-[var(--brand-secondary-text)]/60 text-sm focus-visible:ring-[#F29F05] focus-visible:border-[#F29F05]"
           />
         </div>
 
         <Button
           type="submit"
           disabled={isPending}
-          className="w-full h-11 py-3 rounded-xl bg-[#D1B3FF] hover:bg-[#B388FF] text-[#121212] font-bold text-sm transition-colors cursor-pointer shadow-lg shadow-[#D1B3FF]/15 mt-2"
+          className="w-full h-11 py-3 rounded-xl bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-dim)] text-[var(--brand-on-primary)] font-bold text-sm transition-colors cursor-pointer shadow-lg shadow-[#F29F05]/15 mt-2"
         >
           {isPending ? "Creating Account..." : "Sign Up"}
         </Button>
@@ -146,7 +146,7 @@ function SignUpForm() {
           Already have an account?{" "}
           <Link
             href="/login"
-            className="text-[#D1B3FF] font-semibold hover:underline"
+            className="text-[var(--brand-primary)] font-semibold hover:underline"
           >
             Sign in
           </Link>

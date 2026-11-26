@@ -32,7 +32,7 @@ export default async function TablesPage({ searchParams }: { searchParams: Promi
               key={b.id}
               href={`/admin/tables?branch=${b.id}`}
               className={`px-3 py-1.5 rounded-lg text-xs font-bold ${
-                b.id === current.id ? "bg-[#D1B3FF] text-[#121212]" : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
+                b.id === current.id ? "bg-[#F29F05] text-[#2A0505]" : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"
               }`}
             >
               {b.name}

@@ -13,9 +13,13 @@ interface StaffShellProps {
 
 const PORTAL_LINKS = [
   { label: "Overview", href: "/admin", roles: ["ADMIN", "SYSTEM_ADMIN"] },
+  { label: "Orders", href: "/admin/orders", roles: ["ADMIN", "SYSTEM_ADMIN"] },
+  { label: "Pre-orders", href: "/admin/preorders", roles: ["ADMIN", "SYSTEM_ADMIN"] },
+  { label: "Dishes", href: "/admin/catalog", roles: ["ADMIN", "SYSTEM_ADMIN"] },
   { label: "Menu & Pricing", href: "/admin/menu", roles: ["ADMIN", "SYSTEM_ADMIN"] },
   { label: "Tables", href: "/admin/tables", roles: ["ADMIN", "SYSTEM_ADMIN"] },
   { label: "Meal-Prep", href: "/admin/meal-prep", roles: ["ADMIN", "SYSTEM_ADMIN"] },
+  { label: "Team", href: "/admin/staff", roles: ["ADMIN", "SYSTEM_ADMIN"] },
   { label: "Features", href: "/admin/features", roles: ["SYSTEM_ADMIN"] },
   { label: "Kitchen", href: "/kitchen", roles: ["KITCHEN_STAFF", "ADMIN", "SYSTEM_ADMIN"] },
   { label: "Deliveries", href: "/delivery", roles: ["DELIVERY_AGENT", "ADMIN", "SYSTEM_ADMIN"] },
@@ -43,14 +47,14 @@ export async function StaffShell({ allowed, title, children }: StaffShellProps) 
           {signedIn ? (
             <Link
               href={homeForRole(role)}
-              className="px-5 py-2.5 rounded-xl bg-[#D1B3FF] text-[#121212] text-sm font-extrabold"
+              className="px-5 py-2.5 rounded-xl bg-[#F29F05] text-[#2A0505] text-sm font-extrabold"
             >
               Go to my dashboard
             </Link>
           ) : (
             <Link
               href="/login"
-              className="px-5 py-2.5 rounded-xl bg-[#D1B3FF] text-[#121212] text-sm font-extrabold"
+              className="px-5 py-2.5 rounded-xl bg-[#F29F05] text-[#2A0505] text-sm font-extrabold"
             >
               Sign In
             </Link>
@@ -73,11 +77,11 @@ export async function StaffShell({ allowed, title, children }: StaffShellProps) 
       <header className="border-b border-neutral-800 bg-neutral-900/60 backdrop-blur-xl">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <span className="h-8 w-8 rounded-lg bg-[#D1B3FF] text-[#121212] font-black flex items-center justify-center text-sm">
+            <span className="h-8 w-8 rounded-lg bg-[#F29F05] text-[#2A0505] font-black flex items-center justify-center text-sm">
               DF
             </span>
             <span className="font-extrabold text-white text-base">
-              {title} <span className="text-[#D1B3FF] text-xs">({role.replace(/_/g, " ")})</span>
+              {title} <span className="text-[#F29F05] text-xs">({role.replace(/_/g, " ")})</span>
             </span>
             {links.length > 1 && (
               <nav className="hidden sm:flex items-center gap-1 ml-4">

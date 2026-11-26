@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import type { FulfillmentStatus } from "@prisma/client";
-import { advanceOrderStatusAction } from "@/actions/kitchen";
+import { advanceOrderStatusAction, getKitchenQueueAction } from "@/actions/kitchen";
+import { unwrap } from "@/lib/action-result";
 
 export interface KitchenOrderFeedItem {
   id: string;
@@ -35,6 +36,21 @@ export const KitchenLiveFeed: React.FC<{ initialOrders?: KitchenOrderFeedItem[] 
   const [isConnected, setIsConnected] = useState<boolean>(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // The live stream only works while the server is a single process. On serverless hosting the payment webhook
+  // and this screen run on different instances, so events can be missed: re-read the queue every 10 seconds as well.
+  const refresh = useCallback(async () => {
+    try {
+      setOrders((await getKitchenQueueAction()) as KitchenOrderFeedItem[]);
+    } catch {
+      // keep the last known list
+    }
+  }, []);
+
+  useEffect(() => {
+    const poll = setInterval(refresh, 10_000);
+    return () => clearInterval(poll);
+  }, [refresh]);
 
   useEffect(() => {
     const es = new EventSource("/api/kitchen/stream");
@@ -78,8 +94,8 @@ export const KitchenLiveFeed: React.FC<{ initialOrders?: KitchenOrderFeedItem[] 
     setBusyId(ord.id);
     setError(null);
     try {
-      // UI updates when the SSE event for this change arrives.
-      await advanceOrderStatusAction(ord.id, to as FulfillmentStatus);
+      unwrap(await advanceOrderStatusAction(ord.id, to as FulfillmentStatus));
+      await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not update order");
     } finally {
@@ -91,7 +107,7 @@ export const KitchenLiveFeed: React.FC<{ initialOrders?: KitchenOrderFeedItem[] 
     <div className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-6">
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
-          <h3 className="text-xl font-extrabold text-white">🔥 Live Kitchen Stream (SSE)</h3>
+          <h3 className="text-xl font-extrabold text-white">🔥 Live Kitchen Queue</h3>
           <span
             className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold ${
               isConnected
@@ -128,7 +144,7 @@ export const KitchenLiveFeed: React.FC<{ initialOrders?: KitchenOrderFeedItem[] 
                 <span
                   className={`px-3 py-1 rounded-full text-xs font-extrabold uppercase ${
                     ord.status === "CONFIRMED"
-                      ? "bg-[#D1B3FF] text-[#121212]"
+                      ? "bg-[#F29F05] text-[#2A0505]"
                       : ord.status === "PREPARING"
                       ? "bg-blue-500/20 text-blue-400 border border-blue-500/30"
                       : "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
@@ -152,7 +168,7 @@ export const KitchenLiveFeed: React.FC<{ initialOrders?: KitchenOrderFeedItem[] 
                   Items: <span className="font-bold text-white">{ord.itemsCount} dishes</span>
                 </p>
                 <p>
-                  Total: <span className="font-bold text-[#D1B3FF]">₦{ord.totalAmount}</span>
+                  Total: <span className="font-bold text-[#F29F05]">₦{ord.totalAmount}</span>
                 </p>
                 <p className="text-xs text-neutral-500">Received at {new Date(ord.createdAt).toLocaleTimeString()}</p>
               </div>

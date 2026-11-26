@@ -44,9 +44,9 @@ const DEFAULT_FREQS: Frequency[] = [
 ];
 
 const field =
-  "h-10 px-3 rounded-lg bg-neutral-950 border border-neutral-700 text-white text-sm focus:outline-none focus:border-[#D1B3FF]";
+  "h-10 px-3 rounded-lg bg-neutral-950 border border-neutral-700 text-white text-sm focus:outline-none focus:border-[#F29F05]";
 const card = "rounded-2xl border border-neutral-800 bg-neutral-900/60 p-6";
-const btn = "px-4 py-2 rounded-lg bg-[#D1B3FF] text-[#121212] text-xs font-extrabold hover:bg-[#B388FF] disabled:opacity-50";
+const btn = "px-4 py-2 rounded-lg bg-[#F29F05] text-[#2A0505] text-xs font-extrabold hover:bg-[#D98C00] disabled:opacity-50";
 
 export const MealPlanAdmin: React.FC<Props> = (props) => {
   const [tiers, setTiers] = useState<Tier[]>(props.tiers);
@@ -69,7 +69,7 @@ export const MealPlanAdmin: React.FC<Props> = (props) => {
 
   return (
     <div className="space-y-8">
-      {msg && <p className="text-sm text-[#D1B3FF] font-semibold">{msg}</p>}
+      {msg && <p className="text-sm text-[#F29F05] font-semibold">{msg}</p>}
 
       {/* Tiers */}
       <section className={card}>
@@ -113,7 +113,7 @@ export const MealPlanAdmin: React.FC<Props> = (props) => {
           ))}
         </div>
         <button
-          type="button" className="mt-4 text-xs font-bold text-[#D1B3FF] hover:underline"
+          type="button" className="mt-4 text-xs font-bold text-[#F29F05] hover:underline"
           onClick={() => setTiers((p) => [...p, { mealsPerWeek: 7, pricePerMeal: 0, isPopular: false, isPublished: false, sortOrder: 0 }])}
         >
           + Add option

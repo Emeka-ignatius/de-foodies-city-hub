@@ -32,15 +32,15 @@ export const FloatingCartBanner: React.FC = () => {
     >
       <div
         className="
-          flex items-center justify-between gap-3 sm:gap-4
+          theme-maroon flex items-center justify-between gap-3 sm:gap-4
           p-2.5 sm:p-3 pl-4 sm:pl-5 rounded-2xl sm:rounded-full
           backdrop-blur-2xl transition-all duration-300
-          hover:border-[var(--brand-primary)]/50 hover:shadow-[0_24px_60px_rgba(0,0,0,0.85),0_0_45px_rgba(209,179,255,0.22)]
+          hover:border-[var(--brand-primary)]/50 hover:shadow-[0_20px_50px_rgba(89,2,2,0.35),0_0_40px_rgba(242,159,5,0.25)]
         "
         style={{
-          background: "rgba(20, 17, 28, 0.88)",
-          border: "1px solid rgba(209, 179, 255, 0.25)",
-          boxShadow: "0 20px 50px rgba(0, 0, 0, 0.8), 0 0 35px rgba(209, 179, 255, 0.15)",
+          background: "rgba(89, 2, 2, 0.96)",
+          border: "1px solid rgba(242,159,5, 0.25)",
+          boxShadow: "0 16px 40px rgba(89, 2, 2, 0.35), 0 0 30px rgba(242,159,5, 0.18)",
         }}
       >
         {/* ── Left Side: Cart Bag & Summary (Clickable to open Drawer) ── */}
@@ -60,8 +60,8 @@ export const FloatingCartBanner: React.FC = () => {
               transition-transform duration-300 group-hover/bag:scale-110
             "
             style={{
-              background: "rgba(209, 179, 255, 0.15)",
-              border: "1px solid rgba(209, 179, 255, 0.3)",
+              background: "rgba(242,159,5, 0.15)",
+              border: "1px solid rgba(242,159,5, 0.3)",
               color: "var(--brand-primary)",
             }}
           >
@@ -115,7 +115,7 @@ export const FloatingCartBanner: React.FC = () => {
           style={{
             background: "var(--brand-primary)",
             color: "var(--brand-on-primary)",
-            boxShadow: "0 8px 25px rgba(209, 179, 255, 0.3)",
+            boxShadow: "0 8px 25px rgba(242,159,5, 0.3)",
           }}
         >
           <span>Checkout</span>

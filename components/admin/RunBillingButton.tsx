@@ -30,7 +30,7 @@ export const RunBillingButton: React.FC = () => {
       <p className="text-xs text-neutral-500 mb-4">
         Runs daily on its own. This charges deliveries past their cutoff and sends paid ones to the kitchen. Safe to run any time.
       </p>
-      <button type="button" disabled={busy} onClick={run} className="px-4 py-2 rounded-lg bg-[#D1B3FF] text-[#121212] text-xs font-extrabold hover:bg-[#B388FF] disabled:opacity-50">
+      <button type="button" disabled={busy} onClick={run} className="px-4 py-2 rounded-lg bg-[#F29F05] text-[#2A0505] text-xs font-extrabold hover:bg-[#D98C00] disabled:opacity-50">
         {busy ? "Running…" : "Run billing now"}
       </button>
       {result && <p className="mt-3 text-xs text-neutral-300">{result}</p>}

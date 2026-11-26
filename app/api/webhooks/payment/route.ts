@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createHmac } from "crypto";
 import { markOrderPaid } from "../../../../lib/order-service";
 import { activateFromPayment } from "../../../../lib/subscription-service";
+import { paidTowardOrderKobo } from "../../../../lib/paystack-amount";
 
 export function verifyPaystackSignature(rawBody: string, signature: string): boolean {
   const secret = process.env.PAYSTACK_SECRET_KEY;
@@ -40,7 +41,7 @@ export async function POST(req: NextRequest) {
       const result = await activateFromPayment({
         cycleId,
         reference: transactionRef,
-        paidKobo: body.data?.amount,
+        paidKobo: paidTowardOrderKobo(body.data),
         authorization: body.data?.authorization,
         email: body.data?.customer?.email,
       });
@@ -65,7 +66,7 @@ export async function POST(req: NextRequest) {
     const result = await markOrderPaid({
       orderNumber,
       reference: transactionRef,
-      paidKobo: body.data?.amount,
+      paidKobo: paidTowardOrderKobo(body.data),
     });
     return NextResponse.json({ status: "success", processed: result.processed });
   } catch (err: unknown) {

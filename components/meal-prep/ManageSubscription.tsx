@@ -109,7 +109,7 @@ export const ManageSubscription: React.FC<{ view: View }> = ({ view }) => {
       {paused && (
         <div className="rounded-2xl p-4 flex items-center justify-between gap-4" style={{ background: "rgba(204,196,96,0.12)", border: "1px solid rgba(204,196,96,0.4)" }}>
           <p className="text-sm font-semibold" style={{ color: "#CCC460" }}>Your plan is paused. Resume anytime.</p>
-          <button type="button" disabled={busy} onClick={() => run(async () => { const r = unwrap(await resumeSubscriptionAction(view.id)); return `Resumed. Next delivery: ${day(r.nextDeliveryDate)}.`; })} className="h-10 px-4 rounded-xl text-sm font-bold disabled:opacity-50" style={{ background: "#CCC460", color: "#121212" }}>
+          <button type="button" disabled={busy} onClick={() => run(async () => { const r = unwrap(await resumeSubscriptionAction(view.id)); return `Resumed. Next delivery: ${day(r.nextDeliveryDate)}.`; })} className="h-10 px-4 rounded-xl text-sm font-bold disabled:opacity-50" style={{ background: "#CCC460", color: "#2A0505" }}>
             Resume
           </button>
         </div>

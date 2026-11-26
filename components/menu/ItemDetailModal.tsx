@@ -37,7 +37,7 @@ const ModifierRow: React.FC<{
         border
       "
       style={{
-        background: isSelected ? "rgba(209,179,255,0.08)" : "transparent",
+        background: isSelected ? "rgba(242,159,5,0.08)" : "transparent",
         borderColor: isSelected
           ? "var(--brand-primary)"
           : "var(--brand-outline-variant)",
@@ -347,7 +347,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                     </div>
                     <span
                       className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-md"
-                      style={{ background: "#7F1D1D", color: "#FCA5A5" }}>
+                      style={{ background: "#3A0000", color: "#FFB4A8" }}>
                       REQUIRED
                     </span>
                   </div>

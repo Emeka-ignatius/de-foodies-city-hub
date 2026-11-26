@@ -3,6 +3,8 @@ import { db } from "./db";
 /** Every gateable feature. Add new keys here; SYSTEM_ADMIN toggles them at /admin/features. */
 export const FEATURES = {
   MEAL_PREP: { key: "meal_prep", label: "Meal-Prep Subscriptions", description: "Weekly / monthly meal plans. While off, visitors see a Coming Soon page and no one can subscribe." },
+  PICKUP: { key: "pickup", label: "Pickup orders", description: "Let customers collect orders from a branch. Turn on once you have a physical space." },
+  DINE_IN: { key: "dine_in", label: "Dine-in orders", description: "Let customers order to a table. Turn on once you have a physical space and have added tables." },
 } as const;
 
 export type FeatureKey = (typeof FEATURES)[keyof typeof FEATURES]["key"];
@@ -17,6 +19,14 @@ export async function isFeatureEnabled(key: FeatureKey): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+export type FulfillmentKind = "DELIVERY" | "PICKUP" | "DINE_IN";
+
+/** Delivery is always on. Pickup and dine-in need a physical space, so they stay off until a system admin enables them. */
+export async function getEnabledFulfillmentTypes(): Promise<FulfillmentKind[]> {
+  const [pickup, dineIn] = await Promise.all([isFeatureEnabled("pickup"), isFeatureEnabled("dine_in")]);
+  return ["DELIVERY", ...(pickup ? (["PICKUP"] as const) : []), ...(dineIn ? (["DINE_IN"] as const) : [])];
 }
 
 export async function listFeatureFlags() {

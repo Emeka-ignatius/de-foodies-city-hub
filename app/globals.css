@@ -24,6 +24,8 @@
 
   /* Brand colour aliases available as Tailwind colours */
   --color-brand-primary:          var(--brand-primary);
+  --color-brand-secondary:        var(--brand-secondary);
+  --color-brand-on-secondary:     var(--brand-on-secondary);
   --color-brand-primary-dim:      var(--brand-primary-dim);
   --color-brand-on-primary:       var(--brand-on-primary);
   --color-brand-surface:          var(--brand-surface);
@@ -70,33 +72,38 @@
   --color-card:                var(--card);
 }
 
-/* ─── Root (Dark-mode always active) ───────────────────────── */
+/* ─── Root (light theme: white page, maroon primary, amber secondary) ───────────── */
 :root {
   /* === De-Foodies Brand Tokens === */
-  --brand-primary:         #D1B3FF;   /* Lavender — high-intent CTAs, active states  */
-  --brand-primary-dim:     #B89AE8;   /* Lavender dimmed — hover / pressed           */
-  --brand-on-primary:      #1A0A33;   /* Text on lavender backgrounds                */
-  --brand-primary-container: #5B4184; /* Container behind primary elements           */
+  --brand-primary:         #590202;   /* Maroon — CTAs, links, active states          */
+  --brand-primary-dim:     #3F0101;   /* Maroon darkened — hover / pressed            */
+  --brand-on-primary:      #FFFFFF;   /* Text on maroon                               */
+  --brand-primary-container: #F6E1DC; /* Soft maroon tint behind primary elements     */
 
-  --brand-bg:              #0F0D12;   /* surface-container-lowest — page background  */
-  --brand-surface:         #151217;   /* surface — default card bg                  */
-  --brand-surface-high:    #2C292E;   /* surface-container-high                     */
-  --brand-surface-highest: #373439;   /* surface-container-highest — elevated cards  */
+  --brand-secondary:       #F29F05;   /* Amber — highlights, badges, focus            */
+  --brand-on-secondary:    #2A0505;   /* Text on amber                                */
 
-  --brand-on-surface:      #E7E0E7;   /* primary text on dark surfaces               */
-  --brand-secondary-text:  #7A767B;   /* secondary / placeholder text                */
-  --brand-outline:         #958E9A;   /* borders default                             */
-  --brand-outline-variant: #4A454F;   /* subtle borders                              */
+  --brand-bg:              #FFFFFF;   /* page background                              */
+  --brand-surface:         #FFFFFF;   /* default card bg                              */
+  --brand-surface-high:    #F7EEEA;   /* tinted panels, inputs, hover                 */
+  --brand-surface-highest: #EEDFD9;   /* raised / selected                            */
 
-  --brand-warning:         #CCC460;   /* Warm yellow — sold-out, prep badges         */
-  --brand-success:         #4ADE80;   /* Green — active/open status                  */
-  --brand-error:           #F87171;   /* Red — errors, cancellations                 */
-  --brand-error-container: #93000A;
+  --brand-on-surface:      #2A0505;   /* primary text                                 */
+  --brand-secondary-text:  #6B4A47;   /* secondary / placeholder text                 */
+  --brand-outline:         #A3827D;   /* borders default                              */
+  --brand-outline-variant: #E6D5CF;   /* subtle borders                               */
+  --brand-on-surface-muted: var(--brand-secondary-text);
+  --brand-on-surface-muted: var(--brand-secondary-text);
+
+  --brand-warning:         #B45309;   /* Amber-brown — sold-out, caution text         */
+  --brand-success:         #15803D;   /* Green — open / success                       */
+  --brand-error:           #B91C1C;   /* Red — errors, cancellations                  */
+  --brand-error-container: #FDE8E6;
 
   /* Glassmorphism */
-  --glass-bg:          rgba(0, 0, 0, 0.60);
-  --glass-border:      rgba(255, 255, 255, 0.10);
-  --scrim-overlay:     rgba(23, 23, 23, 0.85);
+  --glass-bg:          rgba(255, 255, 255, 0.85);
+  --glass-border:      rgba(89, 2, 2, 0.14);
+  --scrim-overlay:     rgba(42, 5, 5, 0.70);
 
   /* Spacing */
   --grid-gutter:              1.5rem;
@@ -108,44 +115,86 @@
   --font-montserrat: "Montserrat", system-ui, sans-serif;
   --font-inter:      "Inter", system-ui, sans-serif;
 
-  /* === Shadcn / Tailwind semantic tokens (dark theme values) === */
-  --background:            #0F0D12;
-  --foreground:            #E7E0E7;
-  --card:                  #1D1B1F;
-  --card-foreground:       #E7E0E7;
-  --popover:               #211F23;
-  --popover-foreground:    #E7E0E7;
-  --primary:               #D1B3FF;
-  --primary-foreground:    #1A0A33;
-  --secondary:             #2C292E;
-  --secondary-foreground:  #E7E0E7;
-  --muted:                 #211F23;
-  --muted-foreground:      #7A767B;
-  --accent:                #2C292E;
-  --accent-foreground:     #E7E0E7;
-  --destructive:           #F87171;
-  --border:                rgba(255, 255, 255, 0.08);
-  --input:                 rgba(255, 255, 255, 0.10);
-  --ring:                  #D1B3FF;
+  /* === Shadcn / Tailwind semantic tokens === */
+  --background:            #FFFFFF;
+  --foreground:            #2A0505;
+  --card:                  #FFFFFF;
+  --card-foreground:       #2A0505;
+  --popover:               #FFFFFF;
+  --popover-foreground:    #2A0505;
+  --primary:               #590202;
+  --primary-foreground:    #FFFFFF;
+  --secondary:             #F29F05;
+  --secondary-foreground:  #2A0505;
+  --muted:                 #F7EEEA;
+  --muted-foreground:      #6B4A47;
+  --accent:                #F7EEEA;
+  --accent-foreground:     #2A0505;
+  --destructive:           #B91C1C;
+  --border:                rgba(89, 2, 2, 0.14);
+  --input:                 rgba(89, 2, 2, 0.20);
+  --ring:                  #F29F05;
 
-  /* Charts (lavender scale) */
-  --chart-1: #D1B3FF;
-  --chart-2: #B89AE8;
-  --chart-3: #9A7FCF;
-  --chart-4: #7C64B6;
-  --chart-5: #5E499D;
+  /* Charts (maroon to amber) */
+  --chart-1: #590202;
+  --chart-2: #8A1010;
+  --chart-3: #B45309;
+  --chart-4: #D98C00;
+  --chart-5: #F29F05;
 
   --radius: 0.5rem;
 
   /* Sidebar */
-  --sidebar:                   #151217;
-  --sidebar-foreground:        #E7E0E7;
-  --sidebar-primary:           #D1B3FF;
-  --sidebar-primary-foreground: #1A0A33;
-  --sidebar-accent:            #2C292E;
-  --sidebar-accent-foreground: #E7E0E7;
-  --sidebar-border:            rgba(255, 255, 255, 0.08);
-  --sidebar-ring:              #D1B3FF;
+  --sidebar:                   #FFFFFF;
+  --sidebar-foreground:        #2A0505;
+  --sidebar-primary:           #590202;
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent:            #F7EEEA;
+  --sidebar-accent-foreground: #2A0505;
+  --sidebar-border:            rgba(89, 2, 2, 0.14);
+  --sidebar-ring:              #F29F05;
+}
+
+/*
+ * Maroon surfaces (nav, footer, tracking cards): put `theme-maroon` on the element and every token inside it
+ * flips to the dark maroon set, with amber as the accent, so components need no changes.
+ */
+.theme-maroon {
+  --brand-primary:         #F29F05;
+  --brand-primary-dim:     #D98C00;
+  --brand-on-primary:      #2A0505;
+  --brand-primary-container: #8A5200;
+
+  --brand-secondary:       #F29F05;
+  --brand-on-secondary:    #2A0505;
+
+  --brand-bg:              #590202;
+  --brand-surface:         #680E0E;
+  --brand-surface-high:    #7A1E1C;
+  --brand-surface-highest: #8C302C;
+
+  --brand-on-surface:      #FBEFE6;
+  --brand-secondary-text:  #E2C3B5;
+  --brand-outline:         #B98A7C;
+  --brand-outline-variant: #8A4A44;
+  --brand-on-surface-muted: var(--brand-secondary-text);
+  --brand-on-surface-muted: var(--brand-secondary-text);
+
+  --brand-warning:         #CCC460;
+  --brand-success:         #4ADE80;
+  --brand-error:           #FF9A8A;
+  --brand-error-container: #3A0000;
+
+  --glass-bg:          rgba(40, 0, 0, 0.60);
+  --glass-border:      rgba(255, 255, 255, 0.12);
+  --scrim-overlay:     rgba(35, 0, 0, 0.85);
+
+  --foreground:            #FBEFE6;
+  --muted-foreground:      #E2C3B5;
+  --border:                rgba(255, 255, 255, 0.12);
+
+  background-color: var(--brand-bg);
+  color: var(--brand-on-surface);
 }
 
 /* ─── Base Layer ───────────────────────────────────────────── */
@@ -156,8 +205,8 @@
   }
 
   html {
-    /* Always dark — De-Foodies default mode */
-    color-scheme: dark;
+    /* Light theme: white page, maroon nav */
+    color-scheme: light;
     height: 100%;
     font-family: var(--font-inter), system-ui, sans-serif;
   }
@@ -276,3 +325,79 @@
     overflow-x: hidden;
   }
 }
+/* ───────── Coming-soon pre-order ticket ───────── */
+.pf-zigzag {
+  height: 12px;
+  margin-top: -1px;
+  background:
+    linear-gradient(135deg, #FBEFE6 6px, transparent 0) 0 0 / 12px 12px,
+    linear-gradient(225deg, #FBEFE6 6px, transparent 0) 0 0 / 12px 12px;
+}
+.pf-sheet { transform: rotate(-0.4deg); }
+@media (min-width: 1024px) { .pf-sheet { transform: rotate(-0.6deg); } }
+
+@keyframes pf-line-in {
+  from { opacity: 0; transform: translateY(-8px); clip-path: inset(0 0 100% 0); }
+  to   { opacity: 1; transform: none; clip-path: inset(0 0 0 0); }
+}
+.pf-line { animation: pf-line-in 320ms ease-out both; }
+
+@keyframes pf-stamp-in {
+  0%   { opacity: 0; transform: rotate(-8deg) scale(2.4); }
+  60%  { opacity: 1; transform: rotate(-8deg) scale(0.94); }
+  100% { opacity: 1; transform: rotate(-8deg) scale(1); }
+}
+.pf-stamp { animation: pf-stamp-in 520ms cubic-bezier(.2,.9,.3,1.2) both; }
+
+@keyframes pf-pop {
+  0% { transform: scale(.7); opacity: 0; }
+  70% { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); }
+}
+.pf-pop { animation: pf-pop 260ms ease-out both; }
+
+@keyframes pf-dot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
+.pf-dot { animation: pf-dot 1.6s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-line, .pf-stamp, .pf-pop, .pf-dot { animation: none; }
+  .pf-stamp { transform: rotate(-8deg); }
+}
+
+/* Phone: the ticket is a drawer. Above 1023px none of this applies and it sits beside the menu. */
+.pf-zigzag-up { transform: scaleY(-1); margin: 0 0 -1px; }
+.pf-no-scrollbar { scrollbar-width: none; }
+.pf-no-scrollbar::-webkit-scrollbar { display: none; }
+.pf-peek-pad { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+.pf-peek { filter: drop-shadow(0 -8px 18px rgba(0,0,0,.35)); animation: pf-rise 280ms ease-out both; }
+@keyframes pf-rise { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes pf-print { from { opacity: 0; transform: translateY(100%); } to { opacity: 1; transform: none; } }
+.pf-print { animation: pf-print 340ms ease-out both; }
+
+@media (max-width: 1023px) {
+  .pf-drawer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: var(--pf-kb, 0px);
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(var(--pf-vh, 100dvh) - 36px);
+    transform: translateY(105%);
+    visibility: hidden;
+    transition: transform 300ms cubic-bezier(.2,.8,.2,1), visibility 0s 300ms;
+  }
+  .pf-drawer.is-open { transform: none; visibility: visible; transition: transform 300ms cubic-bezier(.2,.8,.2,1); }
+  .pf-drawer.is-full { height: var(--pf-vh, 100dvh); max-height: var(--pf-vh, 100dvh); }
+  .pf-drawer-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; background: #FBEFE6; }
+  .pf-drawer .pf-sheet { transform: none; filter: none !important; max-width: 480px; margin: 0 auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pf-peek, .pf-print { animation: none; }
+  .pf-drawer, .pf-drawer.is-open { transition: none; }
+}
+
+/* In the drawer the stamp waits until the ticket has scrolled to it. */
+@media (max-width: 1023px) { .pf-drawer .pf-stamp { animation-delay: 450ms; } }

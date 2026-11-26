@@ -24,8 +24,8 @@ export const SupportLink: React.FC<SupportLinkProps> = ({ orderNumber }) => {
   return (
     <>
       <div
-        className="rounded-2xl p-5 sm:p-6 border border-[var(--glass-border)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xl text-left"
-        style={{ background: "#141417" }}
+        className="theme-maroon rounded-2xl p-5 sm:p-6 border border-[var(--glass-border)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-xl text-left"
+        style={{ background: "#680E0E" }}
       >
         <div className="flex items-center gap-4">
           <div
@@ -64,8 +64,8 @@ export const SupportLink: React.FC<SupportLinkProps> = ({ orderNumber }) => {
       {isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm text-left">
           <div
-            className="rounded-2xl p-6 sm:p-8 max-w-md w-full border border-[var(--glass-border)] shadow-2xl relative"
-            style={{ background: "#141417" }}
+            className="theme-maroon rounded-2xl p-6 sm:p-8 max-w-md w-full border border-[var(--glass-border)] shadow-2xl relative"
+            style={{ background: "#680E0E" }}
           >
             <div className="flex items-center justify-between pb-4 border-b border-[var(--glass-border)]">
               <h3 className="font-heading font-bold text-lg text-white">
@@ -82,7 +82,7 @@ export const SupportLink: React.FC<SupportLinkProps> = ({ orderNumber }) => {
 
             {submitted ? (
               <div className="py-8 text-center space-y-3">
-                <div className="w-12 h-12 rounded-full bg-[#D1B3FF]/20 text-[#D1B3FF] flex items-center justify-center mx-auto text-xl font-bold">
+                <div className="w-12 h-12 rounded-full bg-[#F29F05]/20 text-[#F29F05] flex items-center justify-center mx-auto text-xl font-bold">
                   ✓
                 </div>
                 <h4 className="font-heading font-bold text-base text-white">
@@ -99,7 +99,7 @@ export const SupportLink: React.FC<SupportLinkProps> = ({ orderNumber }) => {
                     Issue Topic
                   </label>
                   <select
-                    className="w-full rounded-xl px-3.5 py-2.5 text-sm bg-black/50 border border-[var(--glass-border)] text-white focus:outline-none focus:border-[#D1B3FF]"
+                    className="w-full rounded-xl px-3.5 py-2.5 text-sm bg-black/50 border border-[var(--glass-border)] text-white focus:outline-none focus:border-[#F29F05]"
                     defaultValue="delay"
                   >
                     <option value="delay">Order is running late</option>
@@ -119,7 +119,7 @@ export const SupportLink: React.FC<SupportLinkProps> = ({ orderNumber }) => {
                     onChange={(e) => setMessage(e.target.value)}
                     placeholder="Tell us how we can help with your order..."
                     required
-                    className="w-full rounded-xl px-3.5 py-2.5 text-sm bg-black/50 border border-[var(--glass-border)] text-white placeholder-gray-500 focus:outline-none focus:border-[#D1B3FF] resize-none"
+                    className="w-full rounded-xl px-3.5 py-2.5 text-sm bg-black/50 border border-[var(--glass-border)] text-white placeholder-gray-500 focus:outline-none focus:border-[#F29F05] resize-none"
                   />
                 </div>
 
@@ -133,7 +133,7 @@ export const SupportLink: React.FC<SupportLinkProps> = ({ orderNumber }) => {
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2.5 rounded-xl font-heading font-bold text-sm bg-[#D1B3FF] text-[#121212] hover:bg-[#bfa0ff] transition-colors"
+                    className="px-5 py-2.5 rounded-xl font-heading font-bold text-sm bg-[#F29F05] text-[#2A0505] hover:bg-[#FFB733] transition-colors"
                   >
                     Send to Support
                   </button>

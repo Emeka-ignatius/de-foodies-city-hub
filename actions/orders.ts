@@ -1,16 +1,13 @@
 "use server";
 
-import { Prisma, PaymentStatus, FulfillmentStatus } from "@prisma/client";
-import { db } from "../lib/db";
-import { isSoldOut } from "../lib/branch-availability";
-import { assertTableOrderable } from "../lib/tables-service";
-import { calculateOrderTotal, computePayable } from "../lib/pricing";
+import { createOrderOrThrow } from "../lib/create-order";
 import { markOrderPaid } from "../lib/order-service";
-import { CreateOrderSchema, CreateOrderInput } from "../lib/schemas/orders";
+import type { CreateOrderInput } from "../lib/schemas/orders";
 import { OrderRuleError, type OrderFailure, type PaymentFailure } from "../lib/order-errors";
+import { paidTowardOrderKobo } from "../lib/paystack-amount";
 
 export type CreateOrderResult =
-  | ({ ok: true } & Awaited<ReturnType<typeof createInstantOrderOrThrow>>)
+  | ({ ok: true } & Awaited<ReturnType<typeof createOrderOrThrow>>)
   | OrderFailure;
 
 /**
@@ -19,7 +16,7 @@ export type CreateOrderResult =
  */
 export async function createInstantOrderAction(input: CreateOrderInput): Promise<CreateOrderResult> {
   try {
-    return { ok: true, ...(await createInstantOrderOrThrow(input)) };
+    return { ok: true, ...(await createOrderOrThrow(input)) };
   } catch (err) {
     if (err instanceof OrderRuleError) {
       return { ok: false, code: err.code, message: err.message, menuItemIds: err.menuItemIds };
@@ -34,193 +31,6 @@ export async function createInstantOrderAction(input: CreateOrderInput): Promise
     }
     throw err; // a real bug: logged by Next, and the customer gets a generic "something went wrong"
   }
-}
-
-async function createInstantOrderOrThrow(input: CreateOrderInput) {
-
-  const validated = CreateOrderSchema.parse(input);
-
-  // Bind the order to the signed-in user (ignore any client-supplied userId).
-  let sessionUserId: string | undefined;
-  try {
-    const { auth } = await import("../auth");
-    sessionUserId = (await auth())?.user?.id;
-  } catch {
-    sessionUserId = undefined;
-  }
-  validated.userId = sessionUserId;
-
-  return await db.$transaction(async (tx: any) => {
-    // 1. Fetch branch to verify it is active or fallback to default active branch
-    let branch = await tx.branch.findUnique({
-      where: { id: validated.branchId },
-    });
-
-    if (!branch || !branch.isActive) {
-      const activeBranch = await tx.branch.findFirst({
-        where: { isActive: true },
-      });
-      if (activeBranch) {
-        branch = activeBranch;
-      }
-    }
-
-    if (!branch || !branch.isActive) {
-      throw new OrderRuleError("BRANCH_CLOSED", "We're not taking orders right now. Please try again shortly.");
-    }
-
-    const effectiveBranchId = branch.id;
-
-
-
-    // 2. Fetch live items & branch menu items to verify availability and authoritative pricing
-    const menuItemIds = validated.items.map((i) => i.menuItemId);
-    const menuItems = await tx.menuItem.findMany({
-      where: { id: { in: menuItemIds } },
-    });
-
-    const branchMenuItems = await tx.branchMenuItem.findMany({
-      where: {
-        branchId: effectiveBranchId,
-        menuItemId: { in: menuItemIds },
-      },
-    });
-
-
-    const pricingInput = [];
-    const resolvedMenuItems: Record<string, any> = {};
-    const problems: { code: "ITEM_SOLD_OUT" | "ITEM_UNAVAILABLE" | "ITEM_NOT_FOUND"; id: string; title: string }[] = [];
-
-    for (const cartItem of validated.items) {
-      const liveItem = menuItems.find((m: any) => m.id === cartItem.menuItemId);
-      if (!liveItem) {
-        problems.push({ code: "ITEM_NOT_FOUND", id: cartItem.menuItemId, title: "An item in your cart" });
-        continue;
-      }
-      if (!liveItem.isAvailable) {
-        problems.push({ code: "ITEM_UNAVAILABLE", id: liveItem.id, title: liveItem.title });
-        continue;
-      }
-
-      resolvedMenuItems[cartItem.menuItemId] = liveItem;
-
-      const branchItem = branchMenuItems.find((b: any) => b.menuItemId === cartItem.menuItemId);
-      if (branchItem && isSoldOut(branchItem.soldOutUntil)) {
-        problems.push({ code: "ITEM_SOLD_OUT", id: liveItem.id, title: liveItem.title });
-        continue;
-      }
-      if (branchItem && !branchItem.isAvailableAtBranch) {
-        problems.push({ code: "ITEM_UNAVAILABLE", id: liveItem.id, title: liveItem.title });
-        continue;
-      }
-
-      const authoritativeBasePrice = branchItem?.branchPriceOverride
-        ? branchItem.branchPriceOverride.toString()
-        : liveItem.basePrice.toString();
-
-      pricingInput.push({
-        basePrice: authoritativeBasePrice,
-        quantity: cartItem.quantity,
-        selectedModifiers: cartItem.selectedModifiers,
-      });
-    }
-
-    if (problems.length > 0) {
-      const ids = problems.map((p) => p.id);
-      if (problems.length === 1) {
-        const p = problems[0];
-        const message =
-          p.code === "ITEM_SOLD_OUT"
-            ? `"${p.title}" is sold out for today.`
-            : p.code === "ITEM_NOT_FOUND"
-              ? "An item in your cart is no longer on our menu."
-              : `"${p.title}" isn't available right now.`;
-        throw new OrderRuleError(p.code, message, ids);
-      }
-      const allSoldOut = problems.every((p) => p.code === "ITEM_SOLD_OUT");
-      throw new OrderRuleError(
-        allSoldOut ? "ITEM_SOLD_OUT" : "ITEM_UNAVAILABLE",
-        `${problems.length} items in your cart are no longer available: ${problems.map((p) => p.title).join(", ")}.`,
-        ids
-      );
-    }
-
-    // Dine-in: the table must be one an admin set up at THIS branch, and be free (or already this customer's).
-    // The label comes from the table, never from the browser, so nobody can invent a table.
-    let table: { id: string; label: string } | null = null;
-    if (validated.fulfillmentType === "DINE_IN") {
-      if (!validated.tableId) throw new OrderRuleError("TABLE_REQUIRED", "Please choose your table.");
-      const check = await assertTableOrderable(tx, {
-        tableId: validated.tableId,
-        branchId: effectiveBranchId,
-        userId: validated.userId,
-      });
-      if (!check.ok) throw new OrderRuleError("TABLE_UNAVAILABLE", check.error);
-      table = check.table;
-    }
-
-    // 3. Calculate authoritative server-side total
-    const totalAmount = calculateOrderTotal(pricingInput);
-    const orderNumber = `DF-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-
-    // 4. Create InstantOrder with initial status AWAITING_PAYMENT and PENDING paymentStatus
-    const order = await tx.instantOrder.create({
-      data: {
-        orderNumber,
-        branchId: effectiveBranchId,
-        userId: validated.userId,
-        fulfillmentType: validated.fulfillmentType,
-        deliveryAddress: validated.deliveryAddress,
-        tableId: table?.id,
-        tableNumber: table?.label,
-        guestName: validated.guestName,
-        guestEmail: validated.guestEmail,
-        guestPhone: validated.guestPhone,
-        paymentStatus: PaymentStatus.PENDING,
-        status: FulfillmentStatus.AWAITING_PAYMENT,
-        totalAmount,
-      },
-    });
-
-    // 5. Create immutable snapshots for each line item
-    for (let i = 0; i < validated.items.length; i++) {
-      const cartItem = validated.items[i];
-      const liveItem = resolvedMenuItems[cartItem.menuItemId] || menuItems.find((m: any) => m.id === cartItem.menuItemId);
-      const branchItem = branchMenuItems.find((b: any) => b.menuItemId === cartItem.menuItemId);
-
-      const basePriceStr = branchItem?.branchPriceOverride
-        ? branchItem.branchPriceOverride.toString()
-        : liveItem.basePrice.toString();
-
-      let unitPrice = new Prisma.Decimal(basePriceStr);
-      for (const mod of cartItem.selectedModifiers) {
-        unitPrice = unitPrice.add(new Prisma.Decimal(mod.priceDelta));
-      }
-
-      await tx.instantOrderItem.create({
-        data: {
-          orderId: order.id,
-          menuItemId: liveItem.id,
-          itemNameSnapshot: liveItem.title,
-          unitPriceSnapshot: unitPrice,
-          modifiersSnapshotJson: JSON.stringify(cartItem.selectedModifiers),
-          quantity: cartItem.quantity,
-        },
-      });
-    }
-
-
-    const payable = computePayable(totalAmount, validated.fulfillmentType);
-
-    return {
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-      totalAmount,
-      payable,
-      status: order.status,
-      paymentStatus: order.paymentStatus,
-    };
-  });
 }
 
 export type VerifyPaymentResult =
@@ -273,7 +83,7 @@ export async function verifyPaystackPaymentAction(reference: string): Promise<Ve
     const { processed } = await markOrderPaid({
       orderNumber,
       reference: transactionRef,
-      paidKobo: payload.data?.amount,
+      paidKobo: paidTowardOrderKobo(payload.data),
     });
     return { success: true, reference: transactionRef, orderNumber, updatedCount: processed };
   } catch (err) {

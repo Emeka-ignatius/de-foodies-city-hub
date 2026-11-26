@@ -15,6 +15,7 @@ import {
   resolveReview,
 } from "../lib/subscription-lifecycle";
 import { activateFromPayment, createPendingSubscription } from "../lib/subscription-service";
+import { paidTowardOrderKobo } from "../lib/paystack-amount";
 
 // Every action below returns an ActionResult (see lib/action-result.ts) so readable messages reach the
 // customer in production too. Unexpected failures still throw and are logged.
@@ -82,7 +83,7 @@ export async function verifySubscriptionPaymentAction(reference: string) {
     return activateFromPayment({
       cycleId,
       reference: payload.data.reference || reference,
-      paidKobo: payload.data.amount,
+      paidKobo: paidTowardOrderKobo(payload.data),
       authorization: payload.data.authorization,
       email: payload.data.customer?.email,
     });

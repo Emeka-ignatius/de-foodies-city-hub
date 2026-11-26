@@ -1,0 +1,33 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { auth } from "../auth";
+import { guard, UserFacingError } from "../lib/action-result";
+import { adminSetStatus, assignDelivery, cancelOrder, retryRefund } from "../lib/admin-orders-service";
+
+async function requireAdmin() {
+  const user = (await auth())?.user;
+  if (!user || (user.role !== "ADMIN" && user.role !== "SYSTEM_ADMIN")) throw new UserFacingError("Only admins can change orders.");
+  return { id: user.id, role: user.role as string };
+}
+
+const run = <T>(fn: (actor: { id: string; role: string }) => Promise<T>) =>
+  guard(async () => {
+    const r = await fn(await requireAdmin());
+    revalidatePath("/admin/orders");
+    revalidatePath("/admin");
+    return r;
+  });
+
+export async function adminSetOrderStatusAction(orderId: string, to: string) {
+  return run((a) => adminSetStatus(a, orderId, to).then(() => undefined));
+}
+export async function cancelOrderAction(orderId: string, reason: string) {
+  return run((a) => cancelOrder(a, orderId, reason));
+}
+export async function assignDeliveryAction(orderId: string, agentId: string | null) {
+  return run((a) => assignDelivery(a, orderId, agentId));
+}
+export async function retryRefundAction(orderId: string) {
+  return run((a) => retryRefund(a, orderId));
+}
