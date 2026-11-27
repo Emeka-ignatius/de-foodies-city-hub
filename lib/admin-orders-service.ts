@@ -4,8 +4,12 @@ import { UserFacingError } from "./action-result";
 import { announceOrder, changeOrderStatus } from "./order-service";
 import { refundTransaction } from "./paystack-server";
 import { sendOrderCancelledEmail } from "./mail";
+import { startOfBusinessDay } from "./branch-availability";
 
 const PAGE_SIZE = 25;
+
+/** Paid orders that are still on their way to the customer. */
+const LIVE_STATUSES = [FulfillmentStatus.CONFIRMED, FulfillmentStatus.PREPARING, FulfillmentStatus.READY, FulfillmentStatus.OUT_FOR_DELIVERY];
 
 export const ORDER_STATUSES = ["AWAITING_PAYMENT", "CONFIRMED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "DELIVERED", "CANCELLED"] as const;
 export const FULFILLMENT_TYPES = ["DELIVERY", "PICKUP", "DINE_IN"] as const;
@@ -41,6 +45,8 @@ export interface AdminOrderFilters {
   q?: string;
   /** only orders that are running long / need a refund */
   attention?: "long" | "refund";
+  /** the orders behind an Overview card: today's sales, or what is in progress right now */
+  view?: "today" | "active";
   page?: number;
 }
 
@@ -51,6 +57,16 @@ export async function listAdminOrders(filters: AdminOrderFilters = {}, now: Date
   if (filters.attention === "refund") {
     where.status = FulfillmentStatus.CANCELLED;
     where.paymentStatus = PaymentStatus.PAID;
+  }
+  // These two must match what getOverviewStats counts, so a card's number equals the list it opens.
+  if (filters.view === "today") {
+    where.paymentStatus = PaymentStatus.PAID;
+    where.status ??= { not: FulfillmentStatus.CANCELLED };
+    where.createdAt = { gte: startOfBusinessDay(now) };
+  } else if (filters.view === "active") {
+    where.paymentStatus = PaymentStatus.PAID;
+    where.status ??= { in: LIVE_STATUSES };
+    where.preorderHold = false;
   }
   const q = filters.q?.trim();
   if (q) {
@@ -74,7 +90,7 @@ export async function listAdminOrders(filters: AdminOrderFilters = {}, now: Date
   // "Running long" depends on prep times, so that filter is applied after loading the live (non-final) orders.
   if (filters.attention === "long") {
     const live = await db.instantOrder.findMany({
-      where: { ...where, status: { in: [FulfillmentStatus.CONFIRMED, FulfillmentStatus.PREPARING, FulfillmentStatus.READY, FulfillmentStatus.OUT_FOR_DELIVERY] }, paymentStatus: PaymentStatus.PAID },
+      where: { ...where, status: { in: LIVE_STATUSES }, paymentStatus: PaymentStatus.PAID },
       include,
       orderBy: { createdAt: "asc" },
       take: 200,

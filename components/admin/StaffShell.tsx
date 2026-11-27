@@ -3,6 +3,7 @@ import Link from "next/link";
 import { auth } from "../../auth";
 import { homeForRole } from "../../lib/roles";
 import { SignOutButton } from "./SignOutButton";
+import { StaffNav } from "./StaffNav";
 
 interface StaffShellProps {
   /** Roles allowed into this portal. */
@@ -74,32 +75,23 @@ export async function StaffShell({ allowed, title, children }: StaffShellProps) 
 
   return (
     <div className="min-h-screen bg-neutral-950 text-white">
-      <header className="border-b border-neutral-800 bg-neutral-900/60 backdrop-blur-xl">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <span className="h-8 w-8 rounded-lg bg-[#F29F05] text-[#2A0505] font-black flex items-center justify-center text-sm">
+      {/* relative + z-50: the small-screen menu hangs below the header, above the page */}
+      <header className="relative z-50 border-b border-neutral-800 bg-neutral-900">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="h-8 w-8 shrink-0 rounded-lg bg-[#F29F05] text-[#2A0505] font-black flex items-center justify-center text-sm">
               DF
             </span>
-            <span className="font-extrabold text-white text-base">
-              {title} <span className="text-[#F29F05] text-xs">({role.replace(/_/g, " ")})</span>
+            <span className="font-extrabold text-white text-base whitespace-nowrap">
+              {title} <span className="hidden sm:inline xl:hidden text-[#F29F05] text-xs">({role.replace(/_/g, " ")})</span>
             </span>
             {links.length > 1 && (
-              <nav className="hidden sm:flex items-center gap-1 ml-4">
-                {links.map((l) => (
-                  <Link
-                    key={l.href}
-                    href={l.href}
-                    className="px-3 py-1.5 rounded-lg text-xs font-bold text-neutral-400 hover:text-white hover:bg-white/5"
-                  >
-                    {l.label}
-                  </Link>
-                ))}
-              </nav>
+              <StaffNav links={links.map(({ label, href }) => ({ label, href }))} email={session?.user?.email} />
             )}
           </div>
-          <div className="flex items-center gap-4">
-            <span className="hidden md:block text-xs text-neutral-500">{session?.user?.email}</span>
-            <SignOutButton />
+          <div className="flex shrink-0 items-center gap-4">
+            <span className="hidden md:block xl:hidden text-xs text-neutral-500">{session?.user?.email}</span>
+            <SignOutButton className="text-xs font-bold whitespace-nowrap text-neutral-400 hover:text-red-400" />
           </div>
         </div>
       </header>

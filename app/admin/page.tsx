@@ -9,13 +9,20 @@ import { listPaymentsNeedingReview } from "../../lib/subscription-lifecycle";
 
 export const dynamic = "force-dynamic";
 
-function Stat({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
+/** A number on the Overview. Tapping it opens the orders behind the number. */
+function Stat({ label, value, hint, href }: { label: string; value: string | number; hint?: string; href: string }) {
   return (
-    <div className="rounded-2xl border border-neutral-800 bg-neutral-900/60 p-5">
-      <p className="text-xs font-bold uppercase tracking-wider text-neutral-500">{label}</p>
+    <Link
+      href={href}
+      className="group block rounded-2xl border border-neutral-800 bg-neutral-900/60 p-5 transition-colors hover:border-[#F29F05]/60 hover:bg-neutral-900 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F29F05]"
+    >
+      <p className="flex items-start justify-between gap-2 text-xs font-bold uppercase tracking-wider text-neutral-500">
+        {label}
+        <span aria-hidden="true" className="text-neutral-500 group-hover:text-[#F29F05]">→</span>
+      </p>
       <p className="mt-2 text-3xl font-black text-white">{value}</p>
       {hint && <p className="mt-1 text-xs text-neutral-500">{hint}</p>}
-    </div>
+    </Link>
   );
 }
 
@@ -38,17 +45,19 @@ export default async function AdminDashboardPage() {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Stat label="Orders today" value={stats.ordersToday} hint="Paid orders" />
+        <Stat label="Orders today" value={stats.ordersToday} hint="Paid orders" href="/admin/orders?view=today" />
         <Stat
           label="Sales today"
           value={`₦${Number(stats.revenueToday).toLocaleString()}`}
           hint="Before delivery fee & tax"
+          href="/admin/orders?view=today"
         />
-        <Stat label="In progress" value={stats.activeOrders} hint="Confirmed → out for delivery" />
+        <Stat label="In progress" value={stats.activeOrders} hint="Confirmed → out for delivery" href="/admin/orders?view=active" />
         <Stat
           label="Ready for pickup / dispatch"
           value={stats.byStatus.READY ?? 0}
           hint={`${stats.byStatus.PREPARING ?? 0} preparing · ${stats.byStatus.OUT_FOR_DELIVERY ?? 0} on the road`}
+          href="/admin/orders?view=active&status=READY"
         />
       </div>
 

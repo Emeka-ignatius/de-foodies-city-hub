@@ -15,7 +15,7 @@ vi.mock("../../lib/paystack-server", () => ({ refundTransaction: mockRefund }));
 vi.mock("../../lib/mail", () => ({ sendOrderCancelledEmail: mockMail }));
 vi.mock("../../lib/order-service", () => ({ announceOrder: vi.fn(), changeOrderStatus: mockChange }));
 
-import { adminSetStatus, cancelOrder, isRunningLong, refundLatePayment, retryRefund } from "../../lib/admin-orders-service";
+import { adminSetStatus, cancelOrder, isRunningLong, listAdminOrders, refundLatePayment, retryRefund } from "../../lib/admin-orders-service";
 
 const admin = { id: "adm", role: "ADMIN" };
 const paidOrder = { id: "o1", orderNumber: "DF-1", status: "PREPARING", paymentStatus: "PAID", paymentReference: "ref_1", guestEmail: "c@x.com", user: null };
@@ -129,5 +129,27 @@ describe("admin status override", () => {
     await expect(adminSetStatus(admin, "o1", "READY")).rejects.toThrow("hasn't been paid");
     mockChange.mockRejectedValue(new Error("Only delivery orders can be dispatched"));
     await expect(adminSetStatus(admin, "o1", "OUT_FOR_DELIVERY")).rejects.toThrow("Only delivery orders");
+  });
+});
+
+describe("the lists behind the Overview cards", () => {
+  const now = new Date("2026-11-02T12:00:00Z");
+  const whereFor = async (filters: Parameters<typeof listAdminOrders>[0]) => {
+    mockDb.instantOrder.count.mockResolvedValue(0);
+    mockDb.instantOrder.findMany.mockResolvedValue([]);
+    await listAdminOrders(filters, now);
+    return mockDb.instantOrder.count.mock.calls.at(-1)![0].where;
+  };
+
+  it("today: paid, not cancelled, since midnight in Lagos", async () => {
+    expect(await whereFor({ view: "today" })).toEqual({ paymentStatus: "PAID", status: { not: "CANCELLED" }, createdAt: { gte: new Date("2026-11-01T23:00:00Z") } });
+  });
+
+  it("in progress: paid and unfinished, leaving out pre-orders still held", async () => {
+    expect(await whereFor({ view: "active" })).toEqual({ paymentStatus: "PAID", status: { in: ["CONFIRMED", "PREPARING", "READY", "OUT_FOR_DELIVERY"] }, preorderHold: false });
+  });
+
+  it("ready: a status chosen with the view is kept", async () => {
+    expect(await whereFor({ view: "active", status: "READY" })).toMatchObject({ status: "READY", paymentStatus: "PAID", preorderHold: false });
   });
 });
