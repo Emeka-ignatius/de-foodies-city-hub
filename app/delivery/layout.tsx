@@ -26,14 +26,23 @@ export default async function DeliveryLayout({ children }: { children: React.Rea
     );
   }
 
+  // riders have no admin portal, so only admins get the way back to it
+  const isAdmin = role === "ADMIN" || role === "SYSTEM_ADMIN";
+
   return (
     <div className="min-h-screen bg-[#121212] text-white">
       <header className="h-14 px-4 flex items-center justify-between border-b border-white/10">
-        <span className="font-extrabold text-lg">
+        <span className="font-extrabold text-lg whitespace-nowrap">
           <span className="text-[#F29F05]">DF</span> Deliveries
         </span>
-        <div className="flex items-center gap-5">
-          <Link href="/" className="text-sm font-bold text-[#7A767B]">
+        <div className="flex items-center gap-4 whitespace-nowrap">
+          {isAdmin && (
+            <Link href="/admin" className="text-sm font-bold text-[#F29F05]">
+              ← Admin
+            </Link>
+          )}
+          {/* admins have no room for both links on a phone; the way back to the admin matters more */}
+          <Link href="/" className={`text-sm font-bold text-[#7A767B] ${isAdmin ? "hidden sm:inline" : ""}`}>
             Customer View ↗
           </Link>
           <SignOutButton className="text-sm font-bold text-[#7A767B] hover:text-red-400" />

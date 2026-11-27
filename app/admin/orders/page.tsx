@@ -5,7 +5,7 @@ import { FULFILLMENT_TYPES, ORDER_STATUSES, getAttentionCounts, listAdminOrders,
 
 export const dynamic = "force-dynamic";
 
-type Params = { status?: string; type?: string; q?: string; attention?: string; page?: string };
+type Params = { status?: string; type?: string; q?: string; attention?: string; view?: string; page?: string };
 
 const STATUS_LABEL: Record<string, string> = {
   AWAITING_PAYMENT: "Awaiting payment",
@@ -16,14 +16,16 @@ const STATUS_LABEL: Record<string, string> = {
   DELIVERED: "Delivered",
   CANCELLED: "Cancelled",
 };
+const VIEW_LABEL = { today: "Today's paid orders", active: "In progress" } as const;
 const TYPE_LABEL: Record<string, string> = { DELIVERY: "Delivery", PICKUP: "Pickup", DINE_IN: "Dine-in" };
 const field = "h-10 px-3 rounded-lg bg-neutral-950 border border-neutral-700 text-white text-sm focus:outline-none focus:border-[#F29F05]";
 
 export default async function AdminOrdersPage({ searchParams }: { searchParams: Promise<Params> }) {
   const p = await searchParams;
   const attention = p.attention === "long" || p.attention === "refund" ? p.attention : undefined;
+  const view = p.view === "today" || p.view === "active" ? p.view : undefined;
   const [{ rows, total, page, pages }, counts, agents] = await Promise.all([
-    listAdminOrders({ status: p.status, type: p.type, q: p.q, attention, page: Number(p.page) || 1 }),
+    listAdminOrders({ status: p.status, type: p.type, q: p.q, attention, view, page: Number(p.page) || 1 }),
     getAttentionCounts(),
     listDeliveryAgents(),
   ]);
@@ -42,10 +44,15 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
       </div>
 
       <div className="flex flex-wrap gap-3">
-        <Link href={link({ attention: attention === "long" ? undefined : "long", page: undefined })} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${attention === "long" ? "bg-red-500/30 text-red-200" : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"}`}>
+        {view && (
+          <Link href="/admin/orders" className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#F29F05] text-[#2A0505]" aria-label={`Stop showing ${VIEW_LABEL[view]} and show all orders`}>
+            {VIEW_LABEL[view]} ✕
+          </Link>
+        )}
+        <Link href={link({ attention: attention === "long" ? undefined : "long", view: undefined, page: undefined })} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${attention === "long" ? "bg-red-500/30 text-red-200" : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"}`}>
           Running long ({counts.runningLong})
         </Link>
-        <Link href={link({ attention: attention === "refund" ? undefined : "refund", page: undefined })} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${attention === "refund" ? "bg-[#CCC460]/30 text-[#CCC460]" : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"}`}>
+        <Link href={link({ attention: attention === "refund" ? undefined : "refund", view: undefined, page: undefined })} className={`px-3 py-1.5 rounded-lg text-xs font-bold ${attention === "refund" ? "bg-[#CCC460]/30 text-[#CCC460]" : "bg-neutral-800 text-neutral-300 hover:bg-neutral-700"}`}>
           Needs refund ({counts.needsRefund})
         </Link>
       </div>
@@ -71,7 +78,7 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
         <button type="submit" className="h-10 px-4 rounded-lg bg-[#F29F05] text-[#2A0505] text-xs font-extrabold hover:bg-[#D98C00]">
           Filter
         </button>
-        {(p.q || p.status || p.type || attention) && (
+        {(p.q || p.status || p.type || attention || view) && (
           <Link href="/admin/orders" className="text-xs font-bold text-neutral-400 hover:underline pb-3">
             Clear
           </Link>
