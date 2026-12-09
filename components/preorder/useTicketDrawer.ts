@@ -37,6 +37,9 @@ export function useTicketDrawer() {
     setOpen(false);
   }, []);
 
+  /** Close without touching history: for when the page is navigating away anyway. */
+  const dismiss = useCallback(() => setOpen(false), []);
+
   useEffect(() => {
     const mq = window.matchMedia(PHONE);
     const sync = () => {
@@ -113,5 +116,5 @@ export function useTicketDrawer() {
     },
   };
 
-  return { isPhone, open, openTicket, closeTicket, drawerRef, bodyRef, handleProps, reveal };
+  return { isPhone, open, openTicket, closeTicket, dismiss, drawerRef, bodyRef, handleProps, reveal };
 }

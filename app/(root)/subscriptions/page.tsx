@@ -8,8 +8,9 @@ import Link from "next/link";
 import { getPublicMealPlan } from "@/lib/meal-plan-service";
 
 export const metadata: Metadata = {
-  title: "Meal Plans | De-Foodies City Hub",
-  description: "Weekly meal plans, sorted. Practical, home-style Nigerian comfort delivered on your schedule.",
+  title: "Nigerian Meal Prep Plans in Lagos",
+  description: "Weekly and monthly Nigerian meal prep plans in Lagos. Home-style jollof, fried rice, stews and proteins delivered on your schedule. Pause, skip or cancel any time.",
+  alternates: { canonical: "/subscriptions" },
 };
 
 export const dynamic = "force-dynamic";

@@ -3,6 +3,16 @@ import { isOrderable } from "./branch-availability";
 import { BentoMenuItem } from "../components/bento/BentoCard";
 import { SEED_MENU } from "../constants/seed-menu";
 
+/** Fallback items have no slug of their own: use one made from the title. */
+export const slugOf = (i: { slug?: string; title: string }) => i.slug || i.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+/** One dish for its /menu/<slug> page, plus the rest of the menu (for "more dishes" links). Null if not on the menu. */
+export async function getDishBySlug(slug: string) {
+  const catalog = await getPublicMenuCatalog();
+  const dish = catalog.items.find((i) => slugOf(i) === slug);
+  return dish ? { dish: { ...dish, slug: slugOf(dish) }, ...catalog } : null;
+}
+
 export async function getPublicMenuCatalog(branchId?: string): Promise<{
   items: BentoMenuItem[];
   isBranchActive: boolean;
@@ -51,6 +61,7 @@ export async function getPublicMenuCatalog(branchId?: string): Promise<{
 
         return {
           id: item.id,
+          slug: item.slug,
           title: item.title,
           description: item.description ?? "",
           basePrice: effectivePrice,

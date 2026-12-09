@@ -86,6 +86,9 @@ model Branch {
   name      String
   address   String
   phone     String?
+  /// Pickup point for Chowdeck quotes. Filled from the address the first time it's needed (one Google lookup).
+  latitude  Float?
+  longitude Float?
   isActive  Boolean          @default(true)
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
@@ -212,6 +215,20 @@ model InstantOrder {
   preorderNumber      Int?                 @unique
   /// The delivery area the customer chose (pre-orders)
   deliveryArea        String?
+  /// What the customer paid for delivery. Null on orders from before Chowdeck pricing (they paid the flat fee).
+  deliveryFee         Decimal?             @db.Decimal(10, 2)
+  /// Where Google placed the customer's address (used to quote and book Chowdeck)
+  deliveryLat         Float?
+  deliveryLng         Float?
+  /// Chowdeck booking: their delivery reference and last known status
+  courierReference    String?              @unique
+  courierStatus       String?
+  courierBookedAt     DateTime?
+  /// When we last asked Chowdeck for news (so the tracking page doesn't ask on every refresh)
+  courierCheckedAt    DateTime?
+  /// The Chowdeck rider, once one has accepted
+  courierRiderName    String?
+  courierRiderPhone   String?
   branch              Branch               @relation(fields: [branchId], references: [id])
   items               InstantOrderItem[]
   statusHistory       OrderStatusHistory[]
@@ -411,4 +428,16 @@ model SubscriptionCycle {
   subscription     Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
 
   @@unique([subscriptionId, deliveryDate])
+}
+
+/// Google Geocoding answers, so the same address is never paid for twice. Keyed by the normalised search text.
+/// Google's terms allow keeping coordinates for up to 30 days, so rows older than that are refreshed.
+model AddressLookup {
+  id        String   @id @default(cuid())
+  query     String   @unique
+  /// [{ lat, lng, label }], best match first
+  results   Json
+  hits      Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }

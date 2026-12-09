@@ -1,3 +1,4 @@
+import { NO_INDEX } from "@/lib/seo";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -5,7 +6,7 @@ import { auth } from "@/auth";
 import { ManageSubscription } from "@/components/meal-prep/ManageSubscription";
 import { getManageView } from "@/lib/subscription-lifecycle";
 
-export const metadata: Metadata = { title: "Your Meal Plan | De-Foodies City Hub" };
+export const metadata: Metadata = { title: "Your Meal Plan", robots: NO_INDEX };
 export const dynamic = "force-dynamic";
 
 export default async function ManageSubscriptionPage() {

@@ -1,4 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { appUrl } from "@/lib/mail";
+import { BRAND, jsonLd, siteJsonLd } from "@/lib/seo";
 import { Montserrat, Inter } from "next/font/google";
 import { headers } from "next/headers";
 import { auth } from "@/auth";
@@ -21,12 +23,44 @@ const inter = Inter({
   display: "swap",
 });
 
+const DEFAULT_TITLE = "De-Foodies City Hub | Nigerian Food Delivery in Lagos";
+const DEFAULT_DESCRIPTION =
+  "Order authentic Nigerian food online in Lagos: jollof rice, fried rice, coconut rice, spaghetti, chicken, turkey and made-to-order soups. Pay with Paystack and track your delivery live.";
+
 export const metadata: Metadata = {
-  title: "De-Foodies City Hub — Authentic Nigerian Food, Delivered Fresh",
-  description:
-    "Order authentic Nigerian food online — jollof, fried and coconut rice, spaghetti, proteins and made-to-order soups. Instant ordering, event catering, and weekly meal plans. Delivered fresh.",
-  keywords: ["Nigerian food", "food delivery", "Jollof Rice", "Fried Rice", "made-to-order soups", "catering", "meal prep"],
+  // Makes every relative URL (canonical, Open Graph image) absolute. Set NEXT_PUBLIC_APP_URL to the live domain.
+  metadataBase: new URL(appUrl()),
+  title: { default: DEFAULT_TITLE, template: `%s | ${BRAND.name}` },
+  description: DEFAULT_DESCRIPTION,
+  applicationName: BRAND.name,
+  keywords: [
+    "Nigerian food delivery Lagos",
+    "jollof rice delivery",
+    "order food online Lagos",
+    "Nigerian restaurant Lagos",
+    "fried rice and chicken",
+    "egusi soup delivery",
+    "event catering Lagos",
+    "Nigerian meal prep",
+  ],
+  category: "food",
+  openGraph: {
+    type: "website",
+    siteName: BRAND.name,
+    locale: "en_NG",
+    title: DEFAULT_TITLE,
+    description: DEFAULT_DESCRIPTION,
+  },
+  twitter: { card: "summary_large_image", title: DEFAULT_TITLE, description: DEFAULT_DESCRIPTION },
+  formatDetection: { telephone: true, address: false, email: false },
+  // Paste the codes from Google Search Console / Bing Webmaster Tools into these env vars to verify ownership.
+  verification: {
+    google: process.env.GOOGLE_SITE_VERIFICATION || undefined,
+    other: process.env.BING_SITE_VERIFICATION ? { "msvalidate.01": process.env.BING_SITE_VERIFICATION } : undefined,
+  },
 };
+
+export const viewport: Viewport = { themeColor: BRAND.themeColor };
 
 export default async function RootLayout({
   children,
@@ -51,6 +85,8 @@ export default async function RootLayout({
         style={{ colorScheme: "light" }}
       >
         <body className="app-shell">
+          {/* Organization + WebSite structured data: tells Google and AI engines who the business is */}
+          <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(siteJsonLd()) }} />
           {/* ClientShell: CartProvider + Navbar (live count) + CartDrawer + page content */}
           <ClientShell
             userEmail={session?.user?.email}

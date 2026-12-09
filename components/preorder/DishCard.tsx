@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import type { PreorderDish } from "@/lib/preorder-service";
 import { naira } from "@/lib/whatsapp";
 
@@ -102,7 +103,10 @@ export function DishCard({ dish, inTicket, onAdd }: Props) {
         <div className="p-3 sm:p-4 flex min-w-0 flex-col gap-2 sm:gap-3 flex-1">
           <div className="min-w-0">
             <h3 className="font-heading font-bold text-[15px] sm:text-base leading-snug line-clamp-2" style={{ color: "var(--brand-on-surface)" }}>
-              {dish.title}
+              {/* A real link to the dish's own page, so search engines can find every dish */}
+              <Link href={`/menu/${dish.slug}`} className="hover:underline underline-offset-4">
+                {dish.title}
+              </Link>
             </h3>
             {dish.description && (
               <p className="mt-1 text-xs sm:text-sm line-clamp-2" style={{ color: "var(--brand-secondary-text)" }}>

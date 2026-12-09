@@ -1,3 +1,4 @@
+import { NO_INDEX } from "@/lib/seo";
 import { Metadata } from "next";
 import { CheckoutClient } from "@/components/checkout/CheckoutClient";
 import { auth } from "@/auth";
@@ -6,7 +7,8 @@ import { db } from "@/lib/db";
 import { getEnabledFulfillmentTypes } from "@/lib/features";
 
 export const metadata: Metadata = {
-  title: "Secure Checkout | De-Foodies City Hub",
+  title: "Secure Checkout",
+  robots: NO_INDEX,
   description: "Complete your order fulfillment and payment securely.",
 };
 

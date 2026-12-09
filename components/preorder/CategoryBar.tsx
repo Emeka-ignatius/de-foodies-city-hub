@@ -2,10 +2,15 @@
 
 import React, { useEffect, useRef, useState } from "react";
 
-export const categoryId = (name: string) => `cat-${name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+import { categoryId } from "@/lib/category-id";
 
-/** Phones only: category buttons pinned to the top of the menu, highlighting where you are. */
-export function CategoryBar({ categories }: { categories: string[] }) {
+export { categoryId };
+
+/**
+ * Category buttons pinned to the top of the menu, highlighting the section you're scrolling through; tap one to
+ * jump to it. `className` sets where it shows and its side padding (the pre-order page: phones only).
+ */
+export function CategoryBar({ categories, className = "lg:hidden -mx-5 sm:-mx-8 px-5 sm:px-8" }: { categories: string[]; className?: string }) {
   const [active, setActive] = useState(categories[0]);
   const barRef = useRef<HTMLElement>(null);
 
@@ -34,7 +39,7 @@ export function CategoryBar({ categories }: { categories: string[] }) {
     <nav
       ref={barRef}
       aria-label="Menu categories"
-      className="lg:hidden sticky top-0 z-10 -mx-5 sm:-mx-8 px-5 sm:px-8 py-2.5 flex gap-2 overflow-x-auto pf-no-scrollbar"
+      className={`sticky top-0 z-10 py-2.5 flex gap-2 overflow-x-auto pf-no-scrollbar ${className}`}
       style={{ background: "var(--brand-bg)" }}
     >
       {categories.map((c) => (

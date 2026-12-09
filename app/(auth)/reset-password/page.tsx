@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { resetPasswordAction } from "@/actions/password-reset";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 
 function ResetPasswordForm() {
   const router = useRouter();
@@ -61,13 +61,13 @@ function ResetPasswordForm() {
         <label htmlFor="password" className="block text-xs font-semibold text-[var(--brand-secondary-text)] uppercase tracking-wider mb-1">
           New Password
         </label>
-        <Input id="password" type="password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
+        <PasswordInput id="password" required minLength={8} maxLength={72} value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
       </div>
       <div>
         <label htmlFor="confirm" className="block text-xs font-semibold text-[var(--brand-secondary-text)] uppercase tracking-wider mb-1">
           Confirm Password
         </label>
-        <Input id="confirm" type="password" required minLength={6} value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
+        <PasswordInput id="confirm" required minLength={8} maxLength={72} value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
       </div>
       <Button
         type="submit"

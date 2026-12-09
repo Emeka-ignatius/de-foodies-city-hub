@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { AdminOrdersList } from "../../../components/admin/AdminOrdersList";
 import { FULFILLMENT_TYPES, ORDER_STATUSES, getAttentionCounts, listAdminOrders, listDeliveryAgents } from "../../../lib/admin-orders-service";
+import { requirePageRole, ADMIN_ROLES } from "@/lib/page-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,7 @@ const TYPE_LABEL: Record<string, string> = { DELIVERY: "Delivery", PICKUP: "Pick
 const field = "h-10 px-3 rounded-lg bg-neutral-950 border border-neutral-700 text-white text-sm focus:outline-none focus:border-[#F29F05]";
 
 export default async function AdminOrdersPage({ searchParams }: { searchParams: Promise<Params> }) {
+  await requirePageRole(ADMIN_ROLES, "/admin/orders"); // must run before any data loads (see lib/page-guard.ts)
   const p = await searchParams;
   const attention = p.attention === "long" || p.attention === "refund" ? p.attention : undefined;
   const view = p.view === "today" || p.view === "active" ? p.view : undefined;

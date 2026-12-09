@@ -6,6 +6,7 @@ import { resolveReviewAction } from "../../actions/subscriptions";
 import { getOverviewStats, listOrdersWithIssues } from "../../lib/order-service";
 import { getAttentionCounts } from "../../lib/admin-orders-service";
 import { listPaymentsNeedingReview } from "../../lib/subscription-lifecycle";
+import { requirePageRole, ADMIN_ROLES } from "@/lib/page-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,7 @@ function Stat({ label, value, hint, href }: { label: string; value: string | num
 }
 
 export default async function AdminDashboardPage() {
+  await requirePageRole(ADMIN_ROLES, "/admin"); // must run before any data loads (see lib/page-guard.ts)
   const [stats, branches, issues, reviews, attention] = await Promise.all([
     getOverviewStats(),
     db.branch.findMany({ orderBy: { name: "asc" } }),

@@ -1,23 +1,29 @@
 import React from "react";
+import type { Metadata } from "next";
 import { HomeClientSection } from "../components/home/HomeClientSection";
 import { getPublicMenuCatalog } from "../lib/menu-service";
+import { jsonLd, restaurantJsonLd } from "../lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = {
-  title: "De-Foodies City Hub — Order Authentic Nigerian Food Online",
+export const metadata: Metadata = {
+  // "absolute" skips the "| De-Foodies City Hub" template: the brand is already in the title.
+  title: { absolute: "Order Nigerian Food Online in Lagos | De-Foodies City Hub" },
   description:
-    "Browse our full menu of jollof, fried and coconut rice, spaghetti, proteins and extras. Fast delivery, pickup, and dine-in. Start your order today.",
+    "Jollof rice, fried rice, coconut rice, spaghetti, chicken, turkey and plantain, delivered fresh in Lagos. See prices in naira, pay with Paystack and track your order live.",
+  alternates: { canonical: "/" },
 };
 
 export default async function Home() {
   const { items, isBranchActive, branchName } = await getPublicMenuCatalog();
 
   return (
-    <HomeClientSection
-      items={items}
-      isBranchActive={isBranchActive}
-      branchName={branchName}
-    />
+    <>
+      {/* Restaurant + full menu with prices, so search and AI engines can answer "where to order jollof in Lagos" */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(restaurantJsonLd(items)) }} />
+      {/* The page had no H1. Kept visually hidden so the design is unchanged; see docs/MARKETING-SEO-PLAYBOOK.md for a visible version. */}
+      <h1 className="sr-only">Nigerian food delivery in Lagos: order jollof rice, fried rice, chicken and more online</h1>
+      <HomeClientSection items={items} isBranchActive={isBranchActive} branchName={branchName} />
+    </>
   );
 }

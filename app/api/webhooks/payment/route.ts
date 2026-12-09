@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createHmac } from "crypto";
+import { createHmac, timingSafeEqual } from "crypto";
 import { markOrderPaid } from "../../../../lib/order-service";
 import { activateFromPayment } from "../../../../lib/subscription-service";
 import { paidTowardOrderKobo } from "../../../../lib/paystack-amount";
@@ -7,12 +7,20 @@ import { paidTowardOrderKobo } from "../../../../lib/paystack-amount";
 export function verifyPaystackSignature(rawBody: string, signature: string): boolean {
   const secret = process.env.PAYSTACK_SECRET_KEY;
   if (!secret) return false;
-  const hash = createHmac("sha512", secret).update(rawBody).digest("hex");
-  return hash === signature;
+  if (!/^[0-9a-f]{128}$/i.test(signature)) return false;
+  const expected = createHmac("sha512", secret).update(rawBody).digest();
+  // Constant-time: a plain === leaks, byte by byte, how much of a forged signature was right.
+  return timingSafeEqual(expected, Buffer.from(signature, "hex"));
 }
 
+// Paystack events are a few KB. Anything far bigger is not from Paystack.
+const MAX_BODY_BYTES = 256 * 1024;
+
 export async function POST(req: NextRequest) {
+  const declared = Number(req.headers.get("content-length") ?? 0);
+  if (declared > MAX_BODY_BYTES) return NextResponse.json({ error: "Payload too large" }, { status: 413 });
   const rawBody = await req.text();
+  if (Buffer.byteLength(rawBody) > MAX_BODY_BYTES) return NextResponse.json({ error: "Payload too large" }, { status: 413 });
   const signature = req.headers.get("x-paystack-signature") ?? "";
 
   if (!verifyPaystackSignature(rawBody, signature)) {
@@ -27,8 +35,8 @@ export async function POST(req: NextRequest) {
   }
 
   // Only process charge.success events
-  if (body.event !== "charge.success") {
-    return NextResponse.json({ status: "ignored", event: body.event });
+  if (body?.event !== "charge.success") {
+    return NextResponse.json({ status: "ignored" });
   }
 
   const transactionRef = body.data?.reference as string | undefined;

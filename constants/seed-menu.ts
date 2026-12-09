@@ -20,6 +20,7 @@ function dish(id: string, title: string, price: number, category: Slug, descript
   const cat = MENU_CATEGORY_LIST.find((c) => c.slug === category)!;
   return {
     id,
+    slug: id,
     title,
     description,
     basePrice: price.toFixed(2),

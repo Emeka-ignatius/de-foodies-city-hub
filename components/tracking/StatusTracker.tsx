@@ -13,6 +13,10 @@ export interface StatusTrackerProps {
   delayMessage?: string;
   cancellationReason?: string;
   justUpdated?: boolean;
+  /** Delivery: kitchen time left + estimated ride, in minutes */
+  etaMinutes?: number | null;
+  map?: { kitchen: { lat: number; lng: number } | null; customer: { lat: number; lng: number } | null } | null;
+  courier?: { label: string | null; riderName: string | null; riderPhone: string | null } | null;
 }
 
 interface StepDefinition {
@@ -31,6 +35,9 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
   delayMessage,
   cancellationReason,
   justUpdated = false,
+  etaMinutes = null,
+  map = null,
+  courier = null,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<mapboxgl.Map | null>(null);
@@ -153,86 +160,61 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
 
   const isCancelled = currentStatus === "cancelled";
 
-  // Initialize Mapbox map
+  // Map with the real kitchen and delivery points. Drawn only when we know them: no made-up pins or routes.
+  const kitchenLat = map?.kitchen?.lat;
+  const kitchenLng = map?.kitchen?.lng;
+  const homeLat = map?.customer?.lat;
+  const homeLng = map?.customer?.lng;
   useEffect(() => {
-    const token =
-      process.env.NEXT_PUBLIC_MAPBOX_TOKEN ||
-      process.env.NEXT_PUBLIC_MAPTILER_KEY;
-
-    if (!mapContainerRef.current || mapRef.current || !token) {
-      return;
-    }
+    const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || process.env.NEXT_PUBLIC_MAPTILER_KEY;
+    const pts: { lngLat: [number, number]; icon: string; bg: string; label: string }[] = [];
+    if (kitchenLat != null && kitchenLng != null) pts.push({ lngLat: [kitchenLng, kitchenLat], icon: "🍲", bg: "bg-[#F29F05]", label: "Our kitchen" });
+    if (homeLat != null && homeLng != null) pts.push({ lngLat: [homeLng, homeLat], icon: "📍", bg: "bg-[#CCC460]", label: "Your address" });
+    if (!mapContainerRef.current || mapRef.current || !token || pts.length === 0) return;
 
     try {
       mapboxgl.accessToken = token;
-      const map = new mapboxgl.Map({
+      const m = new mapboxgl.Map({
         container: mapContainerRef.current,
         style: "mapbox://styles/mapbox/dark-v11",
-        center: [3.428, 6.432], // Centered between VI and Lekki
-        zoom: 13.2,
+        center: pts[pts.length - 1].lngLat,
+        zoom: 14,
         pitch: 35,
         interactive: true,
       });
 
-      map.on("load", () => {
+      m.on("load", () => {
         setMapLoaded(true);
-
-        // Add Restaurant Branch Marker
-        const branchEl = document.createElement("div");
-        branchEl.className =
-          "w-9 h-9 rounded-full bg-[#F29F05] text-[#2A0505] flex items-center justify-center font-bold text-base shadow-lg border-2 border-[#680E0E]";
-        branchEl.innerHTML = "🍲";
-        new mapboxgl.Marker(branchEl).setLngLat([3.438, 6.442]).addTo(map);
-
-        // Add Destination Marker
-        const destEl = document.createElement("div");
-        destEl.className =
-          "w-9 h-9 rounded-full bg-[#CCC460] text-[#2A0505] flex items-center justify-center font-bold text-base shadow-lg border-2 border-[#680E0E]";
-        destEl.innerHTML = "📍";
-        new mapboxgl.Marker(destEl).setLngLat([3.421, 6.428]).addTo(map);
-
-        // Add Route Line
-        if (!map.getSource("route")) {
-          map.addSource("route", {
+        for (const p of pts) {
+          const el = document.createElement("div");
+          el.className = `w-9 h-9 rounded-full ${p.bg} text-[#2A0505] flex items-center justify-center font-bold text-base shadow-lg border-2 border-[#680E0E]`;
+          el.textContent = p.icon;
+          el.setAttribute("aria-label", p.label);
+          el.title = p.label;
+          new mapboxgl.Marker(el).setLngLat(p.lngLat).addTo(m);
+        }
+        if (pts.length === 2) {
+          // A straight dashed line between the two: shows the distance, not a road route.
+          m.addSource("route", {
             type: "geojson",
-            data: {
-              type: "Feature",
-              properties: {},
-              geometry: {
-                type: "LineString",
-                coordinates: [
-                  [3.438, 6.442],
-                  [3.434, 6.438],
-                  [3.429, 6.435],
-                  [3.424, 6.431],
-                  [3.421, 6.428],
-                ],
-              },
-            },
+            data: { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: pts.map((p) => p.lngLat) } },
           });
-
-          map.addLayer({
+          m.addLayer({
             id: "route",
             type: "line",
             source: "route",
-            layout: {
-              "line-join": "round",
-              "line-cap": "round",
-            },
-            paint: {
-              "line-color": "#F29F05",
-              "line-width": 4,
-              "line-opacity": 0.85,
-              "line-dasharray": [1.5, 1.5],
-            },
+            layout: { "line-join": "round", "line-cap": "round" },
+            paint: { "line-color": "#F29F05", "line-width": 4, "line-opacity": 0.85, "line-dasharray": [1.5, 1.5] },
           });
+          const bounds = new mapboxgl.LngLatBounds(pts[0].lngLat, pts[0].lngLat).extend(pts[1].lngLat);
+          // Extra room at the bottom: the card's fade covers the lower part of the map.
+          m.fitBounds(bounds, { padding: { top: 60, left: 50, right: 50, bottom: 110 }, maxZoom: 15, duration: 0 });
         }
       });
 
-      mapRef.current = map;
+      mapRef.current = m;
     } catch {
-      // Fallback if token is invalid or network fails
-      setMapLoaded(false);
+      // bad token or no WebGL: the stylised fallback stays (mapLoaded never became true)
     }
 
     return () => {
@@ -241,7 +223,10 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
         mapRef.current = null;
       }
     };
-  }, []);
+  }, [kitchenLat, kitchenLng, homeLat, homeLng]);
+
+  const kitchenStage = currentStatus === "confirmed" || currentStatus === "preparing";
+  const etaText = etaMinutes != null ? `ETA ~${etaMinutes}–${etaMinutes + 10} min` : null;
 
   return (
     <div
@@ -287,8 +272,8 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
           </div>
         )}
 
-        {/* Top-left badge: ETA per reference UI */}
-        {!isCancelled && (
+        {/* Top-left badge: estimated arrival (only when we know both points) */}
+        {!isCancelled && etaText && currentStatus !== "delivered" && (
           <div className="absolute top-4 left-4 z-20">
             <div
               className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-bold shadow-lg"
@@ -312,10 +297,7 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
                   d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"
                 />
               </svg>
-              <span>
-                ETA: {Math.max(5, estimatedMinutesRemaining - 5)}-
-                {estimatedMinutesRemaining + 5} min
-              </span>
+              <span>{etaText}</span>
             </div>
           </div>
         )}
@@ -371,8 +353,26 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
               className="text-sm sm:text-base mt-1.5 mb-4"
               style={{ color: "var(--brand-on-surface-muted)" }}
             >
-              {currentStepDef.description}
+              {fulfillmentType === "delivery" && courier?.label && !kitchenStage && currentStatus !== "delivered"
+                ? `Chowdeck: ${courier.label}.`
+                : currentStepDef.description}
             </p>
+
+            {/* The Chowdeck rider, once one has accepted */}
+            {courier?.riderName && currentStatus !== "delivered" && (
+              <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl px-4 py-3" style={{ background: "rgba(0,0,0,0.25)", border: "1px solid rgba(255,255,255,0.12)" }}>
+                <span className="text-2xl" aria-hidden="true">🛵</span>
+                <span className="text-sm" style={{ color: "#FFFFFF" }}>
+                  <span className="font-bold">{courier.riderName}</span>
+                  <span className="block text-xs" style={{ color: "var(--brand-on-surface-muted)" }}>Your Chowdeck rider</span>
+                </span>
+                {courier.riderPhone && (
+                  <a href={`tel:${courier.riderPhone}`} className="ml-auto rounded-full px-4 py-2 text-xs font-black" style={{ background: "#F29F05", color: "#2A0505" }}>
+                    Call rider
+                  </a>
+                )}
+              </div>
+            )}
 
             {/* Time Estimate Badge per target UI */}
             <div className="mb-8 sm:mb-10">
@@ -386,7 +386,13 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
               >
                 {isDelayed && delayMessage
                   ? delayMessage
-                  : `READY IN ~${estimatedMinutesRemaining} MINS`}
+                  : kitchenStage
+                    ? `READY IN ~${estimatedMinutesRemaining} MINS`
+                    : currentStatus === "delivered"
+                      ? "DELIVERED"
+                      : fulfillmentType === "delivery"
+                        ? currentStatus === "out_for_delivery" ? "ON THE WAY" : "PACKED · WAITING FOR RIDER"
+                        : "READY"}
               </span>
             </div>
 

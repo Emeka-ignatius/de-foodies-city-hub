@@ -66,7 +66,7 @@ describe("resetPasswordAction", () => {
       { userId: "u1", usedAt: null, expiresAt: new Date(Date.now() - 1000) },
     ]) {
       mockDb.passwordResetToken.findUnique.mockResolvedValueOnce(rec);
-      const res = await resetPasswordAction("tok", "newpassword");
+      const res = await resetPasswordAction("tok", "newpassw0rd");
       expect(res).toEqual({ success: false, error: "This reset link is invalid or has expired." });
     }
     expect(mockDb.user.update).not.toHaveBeenCalled();
@@ -78,10 +78,10 @@ describe("resetPasswordAction", () => {
       usedAt: null,
       expiresAt: new Date(Date.now() + 1e6),
     });
-    const res = await resetPasswordAction("tok", "newpassword");
+    const res = await resetPasswordAction("tok", "newpassw0rd");
     expect(res.success).toBe(true);
     const pw = mockDb.user.update.mock.calls[0][0].data.password as string;
-    expect(pw).not.toBe("newpassword");
+    expect(pw).not.toBe("newpassw0rd");
     expect(pw.startsWith("$2")).toBe(true);
     expect(mockDb.passwordResetToken.deleteMany).toHaveBeenCalledWith({ where: { userId: "u1" } });
   });

@@ -1,16 +1,25 @@
+import type { Metadata } from "next";
 import Image from "next/image";
+import { jsonLd, restaurantJsonLd } from "@/lib/seo";
 import Link from "next/link";
 import { PreorderExperience } from "@/components/preorder/PreorderExperience";
 import { getFoundingStats, getPreorderMenu } from "@/lib/preorder-service";
 import { getPreorderConfig } from "@/lib/preorder-config";
 import { isComingSoonOn } from "@/lib/coming-soon";
 import { businessWhatsApp } from "@/lib/whatsapp";
-import { DELIVERY_FEE_NAIRA, TAX_RATE } from "@/lib/pricing";
+import { TAX_RATE } from "@/lib/pricing";
 import { appUrl } from "@/lib/mail";
 
-export const metadata = {
-  title: "De-Foodies City Hub: Pre-order before we open",
-  description: "Authentic Nigerian food, delivered fresh. Pick your meal and pay now: we deliver from opening day, and refund you in full if we can't.",
+export const metadata: Metadata = {
+  title: { absolute: "Nigerian Food Delivery in Lagos, Opening Soon | De-Foodies City Hub" },
+  description:
+    "Pre-order authentic Nigerian food in Lagos: jollof rice, fried rice, coconut rice, chicken, turkey and made-to-order soups. Pay now with Paystack, we deliver from opening day or refund you in full.",
+  // Every public URL shows this page while COMING_SOON=true, so all of them point Google at the home page.
+  alternates: { canonical: "/" },
+  openGraph: {
+    title: "De-Foodies City Hub: Nigerian food delivery in Lagos, opening soon",
+    description: "Pick your meal and pay now. We deliver from opening day, and refund you in full if we can't.",
+  },
 };
 
 // Founding-spot counts and the menu change as people order, so this page is never cached.
@@ -37,7 +46,19 @@ export default async function ComingSoonPage() {
   const config = getPreorderConfig();
   const [menu, stats] = await Promise.all([getPreorderMenu(), getFoundingStats(config.foundingSpots)]);
 
+  const schemaItems = menu.map((d) => ({
+    id: d.id,
+    title: d.title,
+    description: d.description,
+    basePrice: String(d.price),
+    imageUrl: d.imageUrl,
+    category: { name: d.category, slug: d.category },
+  }));
+
   return (
+    <>
+    {/* Restaurant + menu with prices: the pre-order page is what Google and AI engines see until launch */}
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(restaurantJsonLd(schemaItems)) }} />
     <PreorderExperience
       menu={menu}
       areas={config.areas}
@@ -45,11 +66,11 @@ export default async function ComingSoonPage() {
       foundingSpots={config.foundingSpots}
       foundingTaken={stats.taken}
       foundingPerk={config.foundingPerk}
-      deliveryFee={DELIVERY_FEE_NAIRA}
       taxRate={TAX_RATE}
       paystackKey={process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY || process.env.PAYSTACK_PUBLIC_KEY || ""}
       businessWhatsApp={businessWhatsApp()}
       siteUrl={appUrl()}
     />
+    </>
   );
 }

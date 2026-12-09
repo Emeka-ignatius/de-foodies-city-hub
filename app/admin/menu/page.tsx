@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { BranchMenuTable } from "../../../components/admin/BranchMenuTable";
 import { getBranchMenuTable, listBranches } from "../../../lib/menu-admin-service";
+import { requirePageRole, ADMIN_ROLES } from "@/lib/page-guard";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +11,7 @@ export default async function MenuPricingPage({
 }: {
   searchParams: Promise<{ branch?: string }>;
 }) {
+  await requirePageRole(ADMIN_ROLES, "/admin/menu"); // must run before any data loads (see lib/page-guard.ts)
   const [branches, { branch: wanted }] = await Promise.all([listBranches(), searchParams]);
 
   if (branches.length === 0) {

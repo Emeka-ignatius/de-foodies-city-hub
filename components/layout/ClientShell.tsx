@@ -16,6 +16,7 @@ import { PORTAL_PREFIXES } from "@/lib/roles";
 import { CartProvider, useCart } from "@/lib/cart-store";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { FloatingCartBanner } from "@/components/cart/FloatingCartBanner";
+import { MobileTicket } from "@/components/cart/MobileTicket";
 import { Navbar } from "@/components/layout/Navbar";
 import { IClientShellProps } from "@/lib/types";
 
@@ -41,9 +42,16 @@ const ShellInner: React.FC<IClientShellProps> = ({
         cartCount={itemCount}
         onCartOpen={openCart}
       />
-      <main className="app-shell-content">{children}</main>
-      <CartDrawer />
-      <FloatingCartBanner />
+      <main className="app-shell-content">
+        {children}
+        {/* Phones: the cart is a paper ticket (inside main, so opening it can pause the page's scrolling) */}
+        <MobileTicket />
+      </main>
+      {/* Desktop and tablets in landscape keep the side drawer and floating bar */}
+      <div className="max-lg:hidden">
+        <CartDrawer />
+        <FloatingCartBanner />
+      </div>
     </>
   );
 };

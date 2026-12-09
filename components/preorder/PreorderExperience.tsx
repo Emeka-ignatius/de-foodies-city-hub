@@ -8,11 +8,13 @@ import React, {
   useState,
 } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import type { PreorderDish } from "@/lib/preorder-service";
 import { DishCard, type PickedMod } from "./DishCard";
 import { TicketPeek, type PrintedLine } from "./TicketPeek";
 import { CategoryBar, categoryId } from "./CategoryBar";
 import { SoupRequest } from "./SoupRequest";
+import { AddressSearch, type LocatedAddress } from "@/components/delivery/AddressSearch";
 import { useTicketDrawer } from "./useTicketDrawer";
 import { openPaystackModal } from "@/lib/paystack";
 import {
@@ -37,7 +39,6 @@ interface Props {
   foundingSpots: number;
   foundingTaken: number;
   foundingPerk: string;
-  deliveryFee: number;
   taxRate: number;
   paystackKey: string;
   businessWhatsApp: string;
@@ -115,7 +116,6 @@ export function PreorderExperience(props: Props) {
     foundingSpots,
     foundingTaken,
     foundingPerk,
-    deliveryFee,
     taxRate,
     paystackKey,
     businessWhatsApp,
@@ -144,6 +144,8 @@ export function PreorderExperience(props: Props) {
     total: number;
   } | null>(null);
   const [tried, setTried] = useState(false);
+  /** Set once the address has been searched: its signed map point and the Chowdeck fee for it */
+  const [located, setLocated] = useState<LocatedAddress | null>(null);
   const lastSaved = useRef("");
   const [lastPrinted, setLastPrinted] = useState<PrintedLine | null>(null);
   /** Set when someone taps a dish after paying */
@@ -152,6 +154,7 @@ export function PreorderExperience(props: Props) {
   const nameRef = useRef<HTMLInputElement>(null);
   const phoneRef = useRef<HTMLInputElement>(null);
   const addressRef = useRef<HTMLInputElement>(null);
+  const searchAddress = useRef<(() => void) | null>(null);
   const areaRef = useRef<HTMLInputElement & HTMLSelectElement>(null);
   const stampRef = useRef<HTMLDivElement>(null);
 
@@ -193,7 +196,8 @@ export function PreorderExperience(props: Props) {
 
   const sub = lines.reduce((n, l) => n + l.unit * l.qty, 0);
   const tax = Math.round(sub * taxRate * 100) / 100;
-  const delivery = lines.length ? deliveryFee : 0;
+  // Priced by Chowdeck for this address once it's been searched; nothing is added until then.
+  const delivery = lines.length && located ? located.feeNaira : 0;
   const total = sub + tax + delivery;
   // Once paid, the ticket shows a frozen copy, so tapping "Add" on the menu can't change a paid ticket.
   const view = paid ?? { lines, sub, tax, delivery, total };
@@ -203,7 +207,7 @@ export function PreorderExperience(props: Props) {
   const phone = normalizePhone(whatsapp);
   const nameOk = name.trim().length >= 2;
   const contactOk = nameOk && !!phone;
-  const addressOk = address.trim().length >= 5;
+  const addressOk = address.trim().length >= 5 && !!located;
   const areaOk = areas.length === 0 || areas.includes(area);
   const canPay = lines.length > 0 && contactOk && addressOk && areaOk;
 
@@ -279,6 +283,7 @@ export function PreorderExperience(props: Props) {
       whatsapp,
       address: address.trim(),
       area: area || undefined,
+      deliveryLocation: located?.token,
       email: email.trim() || undefined,
       items: toItems(lines),
     }).catch(() => null);
@@ -294,6 +299,10 @@ export function PreorderExperience(props: Props) {
     }
 
     const o = created.data;
+    // The fee is quoted again when the order is made; charge (and show) exactly what the server worked out.
+    const chargedDelivery = o.deliveryFee;
+    const chargedTotal = sub + tax + chargedDelivery;
+    if (located && chargedDelivery !== located.feeNaira) setLocated({ ...located, feeNaira: chargedDelivery });
     let settled = false; // Paystack can fire "close" after "success"; a paid ticket must never look cancelled
     try {
       await openPaystackModal({
@@ -307,7 +316,7 @@ export function PreorderExperience(props: Props) {
           try {
             const r = await confirmPreorderPaymentAction(reference);
             if (r.success) {
-              setPaid({ lines, sub, tax, delivery, total });
+              setPaid({ lines, sub, tax, delivery: chargedDelivery, total: chargedTotal });
               setLines([]);
               setReceipt(r.receipt);
               setPhase("done");
@@ -398,6 +407,12 @@ export function PreorderExperience(props: Props) {
     }
     const el = nextField.current;
     if (!el) return;
+    // Address typed but not priced yet: the main button runs the search for them.
+    if (nextField === addressRef && address.trim().length >= 8 && searchAddress.current) {
+      reveal(el, 96);
+      searchAddress.current();
+      return;
+    }
     if (el.value.trim()) setTried(true); // they typed something that isn't right yet: say why
     el.focus({ preventScroll: true });
     reveal(el, 96);
@@ -710,7 +725,7 @@ export function PreorderExperience(props: Props) {
                   <dl className="space-y-1 text-sm">
                     <Row label="Food" value={naira(view.sub)} />
                     <Row label="VAT 7.5%" value={naira(view.tax)} />
-                    <Row label="Delivery" value={naira(view.delivery)} />
+                    <Row label="Delivery" value={paid || located ? naira(view.delivery) : "Search address"} />
                     <div className="flex items-baseline justify-between pt-2 text-lg font-black">
                       <dt>TOTAL</dt>
                       <dd className="tabular-nums" aria-live="polite">
@@ -767,18 +782,23 @@ export function PreorderExperience(props: Props) {
                         label="Deliver to"
                         error={
                           tried && !addressOk
-                            ? "Add your street and house number"
+                            ? address.trim().length < 5
+                              ? "Add your street and house number"
+                              : "Press Search to price your delivery"
                             : undefined
                         }>
-                        <input
-                          ref={addressRef}
+                        <AddressSearch
+                          inputRef={addressRef}
+                          searchRef={searchAddress}
                           value={address}
-                          onChange={(e) => setAddress(e.target.value)}
-                          autoComplete="street-address"
-                          placeholder="House number, street, landmark"
-                          maxLength={300}
-                          className={inputClass}
-                          style={{ color: INK, borderColor: INK_SOFT }}
+                          onChange={setAddress}
+                          located={located}
+                          onLocated={setLocated}
+                          placeholder="House number, street, area, landmark"
+                          inputClassName={inputClass}
+                          inputStyle={{ color: INK, borderColor: INK_SOFT }}
+                          buttonStyle={{ background: INK, color: "#FBEFE6" }}
+                          tone={{ muted: INK_SOFT, error: "#9B1111", accent: INK }}
                         />
                       </Field>
                       <Field
@@ -971,7 +991,7 @@ export function PreorderExperience(props: Props) {
                 disabled={phase === "paying"}
                 className="w-full h-14 rounded-xl font-heading font-black text-base transition-transform active:scale-[0.98] disabled:opacity-60"
                 style={{ background: "#590202", color: "#FBEFE6" }}>
-                {phase === "paying" ? "Opening secure payment…" : !nextField ? `Pay ${naira(total)} · stamp my order` : `${nextField === areaRef ? "Choose your area" : "Continue"} · ${naira(total)}`}
+                {phase === "paying" ? "Opening secure payment…" : !nextField ? `Pay ${naira(total)} · stamp my order` : `${nextField === areaRef ? "Choose your area" : nextField === addressRef && address.trim().length >= 8 ? "Search my address" : "Continue"} · ${naira(total)}`}
               </button>
             </div>
           )}
@@ -1097,7 +1117,10 @@ function EventBox() {
         className="mt-1 text-sm sm:text-base"
         style={{ color: "var(--brand-secondary-text)" }}>
         Weddings, birthdays, office lunches. Tell us what you&apos;re planning
-        and we&apos;ll message you.
+        and we&apos;ll message you.{" "}
+        <Link href="/catering" className="font-semibold underline underline-offset-4" style={{ color: "var(--brand-primary)" }}>
+          See our catering
+        </Link>
       </p>
       {state === "sent" ? (
         <p

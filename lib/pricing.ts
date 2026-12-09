@@ -22,16 +22,19 @@ export function calculateOrderTotal(items: LineItemPriceInput[]): string {
   return sum.toFixed(2);
 }
 
-export const DELIVERY_FEE_NAIRA = 1500;
-export const TAX_RATE = 0.075;
+import { DELIVERY_FEE_NAIRA, TAX_RATE } from "../constants/pricing";
+
+export { DELIVERY_FEE_NAIRA, TAX_RATE };
 
 /**
  * Authoritative amount the customer pays: items subtotal + delivery fee + tax on the subtotal.
  * Used to build the Paystack charge and to validate the amount Paystack reports as paid.
+ * `deliveryFee` is the fee saved on the order; when it's missing (older orders) the standard fee applies.
  */
-export function computePayable(subtotal: string, fulfillmentType: string) {
+export function computePayable(subtotal: string, fulfillmentType: string, savedDeliveryFee?: { toString(): string } | number | null) {
   const sub = new Prisma.Decimal(subtotal);
-  const deliveryFee = new Prisma.Decimal(fulfillmentType === "DELIVERY" ? DELIVERY_FEE_NAIRA : 0);
+  const fee = fulfillmentType !== "DELIVERY" ? 0 : savedDeliveryFee != null ? savedDeliveryFee.toString() : DELIVERY_FEE_NAIRA;
+  const deliveryFee = new Prisma.Decimal(fee);
   const tax = sub.mul(TAX_RATE).toDecimalPlaces(2);
   const total = sub.add(deliveryFee).add(tax);
   return {

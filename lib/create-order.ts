@@ -1,5 +1,6 @@
 import { Prisma, PaymentStatus, FulfillmentStatus } from "@prisma/client";
 import { db } from "./db";
+import { newOrderNumber } from "./order-number";
 import { isSoldOut } from "./branch-availability";
 import { resolveModifiers } from "./modifiers";
 import { getEnabledFulfillmentTypes } from "./features";
@@ -7,6 +8,7 @@ import { assertTableOrderable } from "./tables-service";
 import { calculateOrderTotal, computePayable } from "./pricing";
 import { CreateOrderSchema, CreateOrderInput } from "./schemas/orders";
 import { OrderRuleError } from "./order-errors";
+import { isLiveDeliveryPricing, priceDelivery, verifyLocation } from "./delivery-pricing";
 
 /**
  * Extra settings for orders that do not come through the normal checkout.
@@ -49,6 +51,19 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
         "That way of ordering isn't available yet. Please choose delivery."
       );
     }
+  }
+
+  // Delivery is priced per address by Chowdeck, from the map point our own address search signed. Done before the
+  // transaction because it's a network call. Falls back to the standard fee if Chowdeck doesn't answer.
+  let delivery: Awaited<ReturnType<typeof priceDelivery>> | null = null;
+  if (validated.fulfillmentType === "DELIVERY") {
+    if (isLiveDeliveryPricing() && !verifyLocation(validated.deliveryLocation)) {
+      throw new OrderRuleError(
+        "ADDRESS_NOT_LOCATED",
+        validated.deliveryLocation ? "Your address search has expired. Please search your address again." : "Search your delivery address first so we can price your delivery."
+      );
+    }
+    delivery = await priceDelivery(validated.deliveryLocation, { branchId: validated.branchId });
   }
 
   return await db.$transaction(async (tx: any) => {
@@ -172,7 +187,7 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
 
     // 3. Calculate authoritative server-side total
     const totalAmount = calculateOrderTotal(pricingInput);
-    const orderNumber = `DF-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const orderNumber = newOrderNumber();
 
     // 4. Create InstantOrder with initial status AWAITING_PAYMENT and PENDING paymentStatus
     const order = await tx.instantOrder.create({
@@ -190,6 +205,9 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
         paymentStatus: PaymentStatus.PENDING,
         status: FulfillmentStatus.AWAITING_PAYMENT,
         totalAmount,
+        ...(delivery
+          ? { deliveryFee: delivery.feeNaira, deliveryLat: delivery.point?.lat ?? null, deliveryLng: delivery.point?.lng ?? null }
+          : {}),
         ...(preorder ? { isPreorder: true, preorderHold: true, deliveryArea: preorder.area ?? null } : {}),
       },
     });
@@ -222,7 +240,7 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
       });
     }
 
-    const payable = computePayable(totalAmount, validated.fulfillmentType);
+    const payable = computePayable(totalAmount, validated.fulfillmentType, delivery?.feeNaira);
 
     return {
       orderId: order.id,

@@ -13,7 +13,9 @@ export type OrderErrorCode =
   | "TABLE_REQUIRED"
   | "TABLE_UNAVAILABLE"
   | "FULFILLMENT_UNAVAILABLE"
-  | "INVALID_ORDER";
+  | "ADDRESS_NOT_LOCATED"
+  | "INVALID_ORDER"
+  | "RATE_LIMITED";
 
 export class OrderRuleError extends Error {
   constructor(

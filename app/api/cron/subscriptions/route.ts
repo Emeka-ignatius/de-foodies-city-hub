@@ -14,7 +14,11 @@ function authorized(req: NextRequest, secret: string) {
 /** Daily billing run. Vercel Cron sends `Authorization: Bearer $CRON_SECRET` automatically. */
 async function handle(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
-  if (!secret) return NextResponse.json({ error: "CRON_SECRET is not configured" }, { status: 503 });
+  // Same answer either way, so a scanner can't tell a missing secret from a wrong one. The real reason goes to the logs.
+  if (!secret) {
+    console.error("[cron/subscriptions] CRON_SECRET is not configured");
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
   if (!authorized(req, secret)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const summary = await runSubscriptionBilling();

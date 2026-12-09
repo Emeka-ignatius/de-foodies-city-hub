@@ -4,6 +4,11 @@ import Image from "next/image";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { homeForRole } from "@/lib/roles";
+import type { Metadata } from "next";
+import { NO_INDEX } from "@/lib/seo";
+
+// Private area: keep it out of Google and AI search results.
+export const metadata: Metadata = { robots: NO_INDEX };
 
 export default async function AuthLayout({
   children,

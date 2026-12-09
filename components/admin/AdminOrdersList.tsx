@@ -2,8 +2,12 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { adminSetOrderStatusAction, assignDeliveryAction, cancelOrderAction, retryRefundAction } from "@/actions/admin-orders";
+import { adminSetOrderStatusAction, assignDeliveryAction, bookCourierAction, cancelOrderAction, locateOrderAddressAction, refreshCourierAction, retryRefundAction } from "@/actions/admin-orders";
 import { unwrap, type ActionResult } from "@/lib/action-result";
+import { reviewRequestMessage, waLink } from "@/lib/whatsapp";
+
+/** Google Business Profile "ask for reviews" link (Business Profile → Read reviews → Get more reviews) */
+const REVIEW_URL = process.env.NEXT_PUBLIC_GOOGLE_REVIEW_URL || "";
 import type { AdminOrderRow } from "@/lib/admin-orders-service";
 
 const naira = (n: number) => `₦${n.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
@@ -54,7 +58,9 @@ const OrderRow: React.FC<{ o: AdminOrderRow; agents: Agent[]; run: <T>(call: () 
         </span>
         <span className="text-xs text-neutral-400 truncate">{o.customerName}</span>
         {o.fulfillmentType === "DELIVERY" && !final && (
-          <span className="text-xs text-neutral-500">🛵 {o.assignedAgentName ?? "No rider yet"}</span>
+          <span className="text-xs text-neutral-500">
+            🛵 {o.courierReference ? `Chowdeck · ${(o.courierStatus ?? "booked").replace(/_/g, " ")}` : (o.assignedAgentName ?? "No rider yet")}
+          </span>
         )}
         <span className="ml-auto flex items-center gap-4">
           <span className="text-xs text-neutral-500">{when(o.createdAt)}</span>
@@ -133,8 +139,50 @@ const OrderRow: React.FC<{ o: AdminOrderRow; agents: Agent[]; run: <T>(call: () 
                 </select>
               </label>
             )}
+            {o.fulfillmentType === "DELIVERY" && paid && !final && (
+              <div className="sm:col-span-2 rounded-lg border border-neutral-800 p-3 text-xs text-neutral-400 space-y-2">
+                <p>
+                  <span className="font-bold text-neutral-200">Chowdeck</span>
+                  {o.deliveryFee != null ? ` · customer paid ${naira(o.deliveryFee)} for delivery` : " · customer paid the standard fee"}
+                  {o.courierReference ? ` · ${o.courierReference} · ${(o.courierStatus ?? "booked").replace(/_/g, " ")}` : ""}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {!o.courierReference && !o.onMap && (
+                    <button type="button" disabled={busy} className={ghost} onClick={() => run(() => locateOrderAddressAction(o.id), (r) => `Found: ${r.label}${r.others ? ` (${r.others} other match${r.others > 1 ? "es" : ""}; check it's right)` : ""}`)}>
+                      Find address on map
+                    </button>
+                  )}
+                  {!o.courierReference && o.onMap && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      className="px-3 py-1.5 rounded-lg bg-[#F29F05] text-[#2A0505] text-xs font-extrabold disabled:opacity-50"
+                      onClick={() => {
+                        if (!window.confirm("Book a Chowdeck rider for this order now? Only do this when the food is nearly ready.")) return;
+                        run(() => bookCourierAction(o.id), (r) => r.message);
+                      }}>
+                      Book Chowdeck rider
+                    </button>
+                  )}
+                  {o.courierReference && (
+                    <button type="button" disabled={busy} className={ghost} onClick={() => run(() => refreshCourierAction(o.id), (r) => r.message)}>
+                      Check rider status
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
             {!paid && !final && <p className="text-xs text-neutral-500">Not paid yet. It moves on its own once payment is confirmed, or you can cancel it.</p>}
 
+            {o.status === "DELIVERED" && o.customerPhone && (
+              <a
+                href={waLink(o.customerPhone, reviewRequestMessage({ name: o.customerName, reviewUrl: REVIEW_URL }))}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-extrabold hover:bg-emerald-500/20">
+                {REVIEW_URL ? "Ask for a Google review" : "Ask how it was"} on WhatsApp
+              </a>
+            )}
             {o.status !== "CANCELLED" && o.status !== "DELIVERED" && (
               <button
                 type="button"
