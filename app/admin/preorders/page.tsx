@@ -2,10 +2,12 @@ import React from "react";
 import { PreordersAdmin } from "../../../components/admin/PreordersAdmin";
 import { getPreorderDashboard } from "../../../lib/preorder-service";
 import { getPreorderConfig } from "../../../lib/preorder-config";
+import { requirePageRole, ADMIN_ROLES } from "@/lib/page-guard";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminPreordersPage() {
+  await requirePageRole(ADMIN_ROLES, "/admin/preorders"); // must run before any data loads (see lib/page-guard.ts)
   const data = await getPreorderDashboard();
   const { openingNote } = getPreorderConfig();
   return (

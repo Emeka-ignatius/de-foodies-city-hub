@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useState, useRef, useMemo, useCallback } from "react";
+import React, { useRef, useMemo } from "react";
 import Link from "next/link";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { BentoCard, BentoMenuItem } from "./BentoCard";
-import { CategoryPillSwitcher } from "../home/CategoryPillSwitcher";
+import { MenuRow } from "./MenuRow";
+import { CategoryBar, categoryId } from "../preorder/CategoryBar";
+import { useCart } from "@/lib/cart-store";
 import { SkeletonBentoCard } from "./SkeletonBentoCard";
 
 gsap.registerPlugin(useGSAP);
@@ -16,12 +18,15 @@ export interface BentoGridProps {
   branchName?: string;
   isLoading?: boolean;
   onSelectItem?: (item: BentoMenuItem) => void;
+  /** The add (+) buttons */
+  onAddItem?: (item: BentoMenuItem) => void;
 }
 
-/** Category tabs, built from the dishes themselves (which arrive in menu order). */
-function buildCategories(items: BentoMenuItem[]) {
-  const names = [...new Set(items.map((i) => i.category.name))];
-  return [{ id: "ALL", label: "All Menu" }, ...names.map((n) => ({ id: n, label: n }))];
+/** Dishes grouped by category, in menu order (the dishes arrive already sorted). */
+function groupByCategory(items: BentoMenuItem[]) {
+  const map = new Map<string, BentoMenuItem[]>();
+  for (const i of items) map.set(i.category.name, [...(map.get(i.category.name) ?? []), i]);
+  return [...map.entries()];
 }
 
 export const BentoGrid: React.FC<BentoGridProps> = ({
@@ -30,12 +35,18 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
   branchName = "De-Foodies City Hub",
   isLoading = false,
   onSelectItem,
+  onAddItem,
 }) => {
-  const [activeCategory, setActiveCategory] = useState("ALL");
   const gridRef = useRef<HTMLDivElement>(null);
-  const exploreRef = useRef<HTMLDivElement>(null);
+  const { items: cartItems } = useCart();
 
-  const categories = useMemo(() => buildCategories(items), [items]);
+  const groups = useMemo(() => groupByCategory(items), [items]);
+  const categories = useMemo(() => groups.map(([name]) => name), [groups]);
+  const inCart = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of cartItems) m.set(c.menuItemId, (m.get(c.menuItemId) ?? 0) + c.quantity);
+    return m;
+  }, [cartItems]);
 
   // Hero = first featured combo item or featured item
   const heroItem = useMemo(
@@ -49,16 +60,6 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
       .filter((i) => i.id !== heroItem.id && (i.isFeatured || i.isCombo))
       .slice(0, 4);
   }, [items, heroItem]);
-
-  const filteredExploreItems = useMemo(() => {
-    const allExcludedIds = new Set([
-      heroItem?.id,
-      ...quickPickItems.map((i) => i.id),
-    ]);
-    // "All" leaves out what is already featured above; a category tab shows everything in that category.
-    if (activeCategory === "ALL") return items.filter((i) => !allExcludedIds.has(i.id));
-    return items.filter((i) => i.category.name === activeCategory);
-  }, [items, heroItem, quickPickItems, activeCategory]);
 
   // Animate hero section on mount
   useGSAP(
@@ -85,39 +86,6 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
     },
     { scope: gridRef, dependencies: [] },
   );
-
-  // Animate explore grid on category change
-  useGSAP(
-    () => {
-      if (!exploreRef.current) return;
-      const mm = gsap.matchMedia();
-      mm.add("(prefers-reduced-motion: no-preference)", () => {
-        gsap.fromTo(
-          exploreRef.current!.querySelectorAll("[data-explore-card]"),
-          { opacity: 0, y: 16 },
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.35,
-            stagger: 0.04,
-            ease: "power2.out",
-            clearProps: "all",
-          },
-        );
-      });
-      mm.add("(prefers-reduced-motion: reduce)", () => {
-        gsap.set(exploreRef.current!.querySelectorAll("[data-explore-card]"), {
-          opacity: 1,
-        });
-      });
-      return () => mm.revert();
-    },
-    { scope: exploreRef, dependencies: [filteredExploreItems, activeCategory] },
-  );
-
-  const handleCategoryChange = useCallback((id: string) => {
-    setActiveCategory(id);
-  }, []);
 
   if (isLoading) {
     return (
@@ -190,17 +158,27 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
         </div>
       )}
 
-      {/* ── Category Pills Switcher ── */}
-      <CategoryPillSwitcher
-        categories={categories}
-        activeCategory={activeCategory}
-        onCategoryChange={handleCategoryChange}
-      />
+      {/* ── Categories: pinned while scrolling, highlight the section you're in, tap to jump ── */}
+      {categories.length > 1 && (
+        <CategoryBar categories={categories} className="px-5 lg:px-[max(2rem,calc((100%-80rem)/2+2rem))] shadow-[0_1px_0_var(--glass-border)]" />
+      )}
 
       {/* ── Hero + Quick Picks Bento Section ── */}
+      {/* Phones: the big featured cards are skipped (every dish is in the list below); keep catering one tap away */}
+      <Link
+        href="/catering"
+        className="md:hidden mx-5 mt-4 flex items-center justify-between gap-3 rounded-2xl px-4 py-3"
+        style={{ background: "var(--brand-surface-high)", color: "var(--brand-on-surface)" }}>
+        <span className="text-sm">
+          <span className="font-heading font-bold">Event coming up?</span>
+          <span className="block text-xs" style={{ color: "var(--brand-secondary-text)" }}>Catering for weddings, offices and parties</span>
+        </span>
+        <span className="text-sm font-bold whitespace-nowrap" style={{ color: "var(--brand-primary)" }}>Catering →</span>
+      </Link>
+
       <section
         aria-label="Featured dishes and combos"
-        className="max-w-7xl mx-auto px-5 lg:px-8 pt-8 pb-6">
+        className="hidden md:block max-w-7xl mx-auto px-5 lg:px-8 pt-8 pb-6">
         {items.length > 0 && (
           <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6 sm:gap-7 auto-rows-[minmax(380px,auto)]">
             {/* Hero card — 2×2 */}
@@ -211,6 +189,7 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
                   isBranchActive={isBranchActive}
                   variant="hero"
                   onSelect={onSelectItem}
+                  onAdd={onAddItem}
                   className="h-full"
                 />
               </div>
@@ -224,6 +203,7 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
                   isBranchActive={isBranchActive}
                   variant="standard"
                   onSelect={onSelectItem}
+                  onAdd={onAddItem}
                   className="h-full"
                 />
               </div>
@@ -275,7 +255,7 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
                   Trays of rice, proteins and made-to-order soups for your next gathering.
                 </p>
                 <Link
-                  href="/events"
+                  href="/catering"
                   className="
                     inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold
                     transition-all duration-200 hover:scale-105 active:scale-95 shadow-md
@@ -295,74 +275,37 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
         )}
       </section>
 
-      {/* ── Explore Menu (Full Catalogue) ── */}
-      <section
-        aria-label="Explore menu"
-        className="max-w-7xl mx-auto px-5 lg:px-8 pt-4 pb-16"
-        ref={exploreRef}>
-        {/* Section Header */}
-        <div className="flex items-center justify-between mb-6 pt-4" style={{ borderTop: "1px solid var(--glass-border)" }}>
-          <h2
-            className="font-heading font-black text-2xl tracking-tight"
-            style={{ color: "var(--brand-on-surface)" }}>
-            Explore Menu
-          </h2>
-          <span className="text-xs font-medium px-3 py-1 rounded-full bg-[var(--brand-surface-high)] text-[var(--brand-secondary-text)]">
-            {filteredExploreItems.length} {filteredExploreItems.length === 1 ? "dish" : "dishes"}
-          </span>
-        </div>
-
-        {/* Empty filter state — exact copy per 01-home-menu-browse.md line 57 */}
-        {filteredExploreItems.length === 0 ? (
-          <div
-            className="rounded-3xl p-16 text-center max-w-xl mx-auto my-6 border transition-all"
-            style={{
-              borderColor: "var(--brand-outline-variant)",
-              background: "var(--brand-surface)",
-            }}>
-            <div className="w-14 h-14 rounded-full bg-[var(--brand-surface-high)] flex items-center justify-center mx-auto mb-4 text-[var(--brand-secondary-text)]">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
-              </svg>
+      {/* ── The whole menu, one section per category (the category bar follows along) ── */}
+      <div className="max-w-7xl mx-auto px-5 lg:px-8 pt-4 pb-16 space-y-10 md:space-y-14">
+        {groups.map(([category, dishes]) => (
+          <section key={category} id={categoryId(category)} className="scroll-mt-16" aria-labelledby={`${categoryId(category)}-h`}>
+            <div className="flex items-baseline justify-between gap-3 mb-4 md:mb-6">
+              <h2 id={`${categoryId(category)}-h`} className="font-heading font-black text-xl md:text-2xl tracking-tight" style={{ color: "var(--brand-on-surface)" }}>
+                {category}
+              </h2>
+              <span className="text-xs font-medium" style={{ color: "var(--brand-secondary-text)" }}>
+                {dishes.length} {dishes.length === 1 ? "dish" : "dishes"}
+              </span>
             </div>
-            <p
-              className="font-heading font-bold text-lg mb-2"
-              style={{ color: "var(--brand-on-surface)" }}>
-              No dishes match this filter — reset to see everything
-            </p>
-            <p className="text-xs sm:text-sm text-[var(--brand-secondary-text)] mb-6">
-              We couldn&apos;t find any items in this category right now.
-            </p>
-            <button
-              type="button"
-              onClick={() => setActiveCategory("ALL")}
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-bold transition-all hover:scale-105 active:scale-95 shadow-md"
-              style={{
-                background: "var(--brand-primary)",
-                color: "var(--brand-on-primary)",
-              }}>
-              <span>Reset Filter</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>
-              </svg>
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 sm:gap-7 auto-rows-[minmax(380px,auto)]">
-            {filteredExploreItems.map((item) => (
-              <div key={item.id} data-explore-card className="h-full">
-                <BentoCard
-                  item={item}
-                  isBranchActive={isBranchActive}
-                  variant="standard"
-                  onSelect={onSelectItem}
-                  className="h-full"
-                />
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+
+            {/* Phones: compact rows */}
+            <div className="md:hidden flex flex-col gap-3">
+              {dishes.map((item) => (
+                <MenuRow key={item.id} item={item} inCart={inCart.get(item.id) ?? 0} isBranchActive={isBranchActive} onAdd={onAddItem} onSelect={onSelectItem} />
+              ))}
+            </div>
+
+            {/* Tablet and desktop: photo cards */}
+            <div className="hidden md:grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 sm:gap-7 auto-rows-[minmax(380px,auto)]">
+              {dishes.map((item) => (
+                <div key={item.id} className="h-full">
+                  <BentoCard item={item} isBranchActive={isBranchActive} variant="standard" onSelect={onSelectItem} onAdd={onAddItem} className="h-full" />
+                </div>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
     </div>
   );
 };

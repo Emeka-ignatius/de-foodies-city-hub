@@ -62,6 +62,9 @@ export const TrackingClient: React.FC<{ initialSnapshot: ITrackingOrderSnapshot 
             delayMessage={snapshot.delayMessage}
             cancellationReason={snapshot.cancellationReason}
             justUpdated={justUpdated}
+            etaMinutes={snapshot.etaMinutes}
+            map={snapshot.map}
+            courier={snapshot.courier}
           />
         </div>
 

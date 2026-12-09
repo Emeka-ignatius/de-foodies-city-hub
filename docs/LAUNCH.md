@@ -30,6 +30,19 @@ While `COMING_SOON=true`, the public site is one page where people can already b
 
 **Opening day:** go to `/admin/preorders` → **Send all to the kitchen**, then remove `COMING_SOON`. Paid pre-orders sit in the "held" state until you do this, so they never clutter the kitchen screen early. To refund one, open it in Orders and cancel it.
 
+### Delivery pricing (Chowdeck + Google)
+
+| Variable | What it is |
+|---|---|
+| `CHOWDECK_SECRET_KEY` | Chowdeck dashboard → Settings → Developers |
+| `CHOWDECK_MERCHANT_REF` | Same page (looks like `ref_…`) |
+| `GOOGLE_MAPS_API_KEY` | Google Cloud key with **only the Geocoding API** enabled. `API_KEY` is also read, but the clearer name is preferred |
+| `KITCHEN_LOCATION` | Optional. Rider pickup point as `latitude,longitude` (e.g. `6.4355,3.4567`). If empty, the branch address is looked up once and saved |
+
+How it works: the customer types the full address and presses **Search**. That is the only time Google is called, and only for an address nobody has searched in the last 30 days: answers are cached in the customer's browser, in server memory and in the `AddressLookup` table (30 days is the most Google's terms allow). Max 15 Google searches per visitor per 10 minutes; cached answers don't count. Chowdeck then quotes the fee for that exact point; the server quotes again when the order is created and saves the fee on the order. If Chowdeck or Google is down the customer pays the standard ₦1,500 instead of being blocked. With either key missing, delivery stays at the flat ₦1,500.
+
+Booking riders: in `/admin/orders`, open a paid delivery order → **Book Chowdeck rider** (when the food is nearly ready). Older orders without a map point show **Find address on map** first. **Check rider status** refreshes Chowdeck's status.
+
 ## 2. Set up the live database (once)
 
 ```
@@ -64,7 +77,7 @@ pnpm db:menu
 
 ## Known limits
 
-- Made-to-order soups are requests, not orders: nothing is paid on the site. They appear under **Soup requests** in `/admin/preorders`. The soup form is only on the coming-soon page for now.
+- Made-to-order soups and catering are requests, not orders: nothing is paid on the site. They appear under **Soup requests** and event leads in `/admin/preorders`. The forms are on `/soups` and `/catering`, which stay live in coming-soon mode (without the cart) and after launch.
 - WhatsApp is click-to-chat: nothing is sent automatically. The customer taps Send on their pre-written message, and you tap "WhatsApp" next to any order or lead in `/admin/preorders`. The official WhatsApp Business API (automatic messages) needs Meta approval and can be added later.
 - Pre-orders for the same phone number replace each other while unpaid, so retrying never piles up duplicates. A pre-order is a guest order: it has no customer account.
 

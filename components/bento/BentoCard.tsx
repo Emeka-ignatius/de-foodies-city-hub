@@ -5,6 +5,8 @@ import Image from "next/image";
 
 export interface BentoMenuItem {
   id: string;
+  /** For the dish's own page, /menu/<slug> */
+  slug?: string;
   title: string;
   description: string | null;
   basePrice: string;
@@ -33,7 +35,10 @@ export interface BentoMenuItem {
 export interface BentoCardProps {
   item: BentoMenuItem;
   isBranchActive?: boolean;
+  /** Tapping the card itself: opens the dish's detail view */
   onSelect?: (item: BentoMenuItem) => void;
+  /** The add (+) button: adds straight to the cart, or opens the choices when the dish has some */
+  onAdd?: (item: BentoMenuItem) => void;
   /** "hero" = 2×2, "wide" = 2×1, "standard" = 1×1, "compact" = 1×1 text/icon */
   variant?: "hero" | "wide" | "standard" | "compact";
   className?: string;
@@ -57,6 +62,7 @@ export const BentoCard: React.FC<BentoCardProps> = ({
   item,
   isBranchActive = true,
   onSelect,
+  onAdd,
   variant = "standard",
   className = "",
 }) => {
@@ -64,6 +70,14 @@ export const BentoCard: React.FC<BentoCardProps> = ({
   const isHero = variant === "hero";
   const isWide = variant === "wide";
   const isCompact = variant === "compact";
+
+  // Same rule as the pre-order menu: only a dish with options (e.g. a combo) needs choosing first.
+  const hasChoices = (item.modifierGroups ?? []).some((g) => g.options.length > 0);
+  const addLabel = hasChoices ? `Choose options for ${item.title}` : `Add ${item.title} to cart`;
+  const add = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    (onAdd ?? onSelect)?.(item);
+  };
 
   const handleClick = () => {
     if (isAvailable && onSelect) {
@@ -258,11 +272,8 @@ export const BentoCard: React.FC<BentoCardProps> = ({
             {isAvailable ? (
               <button
                 type="button"
-                aria-label={`Add ${item.title} to cart`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (onSelect) onSelect(item);
-                }}
+                aria-label={addLabel}
+                onClick={add}
                 className="
                   inline-flex items-center gap-2.5 px-6 sm:px-7 py-3 sm:py-3.5 rounded-2xl text-sm sm:text-base font-bold
                   transition-all duration-200 hover:opacity-95 hover:scale-[1.03] active:scale-95 shadow-lg shrink-0
@@ -273,7 +284,7 @@ export const BentoCard: React.FC<BentoCardProps> = ({
                   color: "var(--brand-on-primary)",
                 }}
               >
-                <span>Add to Cart +</span>
+                <span>{hasChoices ? "Choose +" : "Add to Cart +"}</span>
               </button>
             ) : (
               <span
@@ -378,11 +389,8 @@ export const BentoCard: React.FC<BentoCardProps> = ({
 
             <button
               type="button"
-              aria-label={`Add ${item.title} to cart`}
-              onClick={(e) => {
-                e.stopPropagation();
-                if (onSelect) onSelect(item);
-              }}
+              aria-label={addLabel}
+              onClick={add}
               className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center font-bold transition-all duration-200 hover:scale-105 active:scale-95 shadow-md"
               style={{
                 background: "var(--brand-on-surface)",
@@ -560,11 +568,8 @@ export const BentoCard: React.FC<BentoCardProps> = ({
               {isAvailable ? (
                 <button
                   type="button"
-                  aria-label={`Add ${item.title} to cart`}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (onSelect) onSelect(item);
-                  }}
+                  aria-label={addLabel}
+                  onClick={add}
                   className="
                     inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold
                     transition-all duration-200 hover:opacity-95 hover:scale-105 active:scale-95 shrink-0

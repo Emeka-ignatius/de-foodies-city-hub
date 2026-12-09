@@ -3,15 +3,18 @@
 /**
  * PaymentPanel
  * Right column — payment method display + totals + primary Pay CTA.
- * Saved card display is cosmetic for now (gateway handles real auth).
+ * Paystack collects the payment details in its own window, so nothing card-related is shown or kept here.
  */
 
 import React from "react";
+import { TAX_RATE as TAX_RATE_DEFAULT } from "@/constants/pricing";
 
 interface Props {
   subtotal: number;
   /** Flat delivery fee in Naira — 0 for Pickup/Dine-in */
   deliveryFee: number;
+  /** Delivery chosen but the address hasn't been searched yet, so there's no fee to show */
+  deliveryPending?: boolean;
   /** Tax rate — default 7.5% VAT */
   taxRate?: number;
   isProcessing: boolean;
@@ -19,17 +22,20 @@ interface Props {
   onPay: () => void;
 }
 
-const TAX_RATE_DEFAULT = 0.075;
+
+const money = (n: number) => `₦${n.toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;
 
 export const PaymentPanel: React.FC<Props> = ({
   subtotal,
   deliveryFee,
+  deliveryPending,
   taxRate = TAX_RATE_DEFAULT,
   isProcessing,
   disabled,
   onPay,
 }) => {
-  const taxes = Math.round(subtotal * taxRate);
+  // Same rounding as the server (to the kobo), so the total shown is exactly what Paystack charges.
+  const taxes = Math.round(subtotal * taxRate * 100) / 100;
   const total = subtotal + taxes + deliveryFee;
 
   return (
@@ -40,87 +46,20 @@ export const PaymentPanel: React.FC<Props> = ({
         border: "1px solid var(--glass-border)",
       }}
     >
-      {/* Payment method */}
-      <div
-        className="flex items-center justify-between mb-4 pb-4"
-        style={{ borderBottom: "1px solid var(--glass-border)" }}
-      >
-        <h3
-          className="font-heading font-bold text-sm"
-          style={{ color: "var(--brand-on-surface)" }}
-        >
-          Payment Method
-        </h3>
-        <button
-          type="button"
-          className="text-xs font-bold transition-opacity hover:opacity-70"
-          style={{ color: "var(--brand-primary)" }}
-        >
-          Edit
-        </button>
-      </div>
-
-      {/* Saved card (cosmetic — gateway manages real selection) */}
-      <div
-        className="flex items-center gap-4 p-4 rounded-xl mb-5"
-        style={{
-          background: "var(--brand-surface-high)",
-          border: "1px solid var(--brand-outline-variant)",
-        }}
-      >
-        {/* Card icon */}
-        <div
-          className="h-9 w-9 rounded-lg flex items-center justify-center shrink-0"
-          style={{ background: "var(--brand-surface-highest)" }}
-          aria-hidden="true"
-        >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            style={{ color: "var(--brand-primary)" }}
-          >
-            <rect x="1" y="4" width="22" height="16" rx="2" ry="2" />
-            <line x1="1" y1="10" x2="23" y2="10" />
-          </svg>
-        </div>
-
-        <div className="flex-1 min-w-0">
-          <p
-            className="text-sm font-bold"
-            style={{ color: "var(--brand-on-surface)" }}
-          >
-            Mastercard ending in 4242
-          </p>
-          <p
-            className="text-xs mt-0.5"
-            style={{ color: "var(--brand-secondary-text)" }}
-          >
-            Expires 12/25
-          </p>
-        </div>
-
-        {/* Checkmark */}
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          style={{ color: "var(--brand-primary)" }}
-          aria-label="Selected"
-        >
-          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-          <polyline points="22 4 12 14.01 9 11.01" />
+      {/* How they'll pay: the truth, no saved card. Paystack's own window collects the details; we never see them. */}
+      <div className="flex items-start gap-3 mb-5 pb-4" style={{ borderBottom: "1px solid var(--glass-border)" }}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="mt-0.5 shrink-0" style={{ color: "var(--brand-primary)" }} aria-hidden="true">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
         </svg>
+        <div>
+          <h3 className="font-heading font-bold text-sm" style={{ color: "var(--brand-on-surface)" }}>
+            Secure payment with Paystack
+          </h3>
+          <p className="text-xs mt-0.5 leading-relaxed" style={{ color: "var(--brand-secondary-text)" }}>
+            Card, bank transfer or USSD. You enter your details in Paystack&apos;s window; we never see or store your card.
+          </p>
+        </div>
       </div>
 
       {/* ── Totals ── */}
@@ -136,7 +75,7 @@ export const PaymentPanel: React.FC<Props> = ({
             className="text-sm font-bold tabular-nums"
             style={{ color: "var(--brand-on-surface)" }}
           >
-            ₦{subtotal.toLocaleString()}
+            {money(subtotal)}
           </span>
         </div>
 
@@ -151,7 +90,7 @@ export const PaymentPanel: React.FC<Props> = ({
             className="text-sm font-bold tabular-nums"
             style={{ color: "var(--brand-on-surface)" }}
           >
-            ₦{taxes.toLocaleString()}
+            {money(taxes)}
           </span>
         </div>
 
@@ -166,10 +105,12 @@ export const PaymentPanel: React.FC<Props> = ({
             className="text-sm font-bold tabular-nums"
             style={{ color: "var(--brand-on-surface)" }}
           >
-            {deliveryFee === 0 ? (
+            {deliveryPending ? (
+              <span style={{ color: "var(--brand-secondary-text)" }}>Search your address</span>
+            ) : deliveryFee === 0 ? (
               <span style={{ color: "var(--brand-success)" }}>Free</span>
             ) : (
-              `₦${deliveryFee.toLocaleString()}`
+              money(deliveryFee)
             )}
           </span>
         </div>
@@ -190,7 +131,7 @@ export const PaymentPanel: React.FC<Props> = ({
           className="font-heading font-black text-2xl tabular-nums"
           style={{ color: "var(--brand-on-surface)" }}
         >
-          ₦{total.toLocaleString()}
+          {money(total)}
         </span>
       </div>
 
@@ -212,7 +153,7 @@ export const PaymentPanel: React.FC<Props> = ({
           background: "var(--brand-primary)",
           color: "var(--brand-on-primary)",
         }}
-        aria-label={`Pay ₦${total.toLocaleString()}`}
+        aria-label={`Pay ${money(total)}`}
       >
         {isProcessing ? (
           <>
@@ -249,7 +190,7 @@ export const PaymentPanel: React.FC<Props> = ({
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
               <path d="M7 11V7a5 5 0 0 1 10 0v4" />
             </svg>
-            Pay ₦{total.toLocaleString()}
+            Pay {money(total)}
           </>
         )}
       </button>

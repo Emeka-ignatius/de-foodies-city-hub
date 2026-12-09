@@ -106,6 +106,12 @@ export interface ITrackingOrderSnapshot {
   };
   status: TrackingStatusStep;
   estimatedMinutesRemaining: number;
+  /** Delivery: kitchen time left + the estimated ride, in minutes; null when the points aren't known */
+  etaMinutes?: number | null;
+  /** Delivery: the kitchen and the customer's real map points (either may be null) */
+  map?: { kitchen: { lat: number; lng: number } | null; customer: { lat: number; lng: number } | null } | null;
+  /** Set once a Chowdeck rider is booked */
+  courier?: { label: string | null; riderName: string | null; riderPhone: string | null } | null;
   isDelayed: boolean;
   delayMessage?: string;
   cancellationReason?: string;

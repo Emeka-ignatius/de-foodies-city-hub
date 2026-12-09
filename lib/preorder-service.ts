@@ -13,6 +13,8 @@ import { LeadInputSchema, PreorderInputSchema, EventLeadSchema, SoupRequestSchem
 
 export interface PreorderDish {
   id: string;
+  /** For the dish's own page, /menu/<slug> */
+  slug: string;
   title: string;
   description: string;
   price: number;
@@ -47,6 +49,7 @@ export async function getPreorderMenu(): Promise<PreorderDish[]> {
       .filter((r) => isOrderable(r.isAvailable, r.branchAvailability?.[0]))
       .map((r) => ({
         id: r.id,
+        slug: r.slug,
         title: r.title,
         description: r.description ?? "",
         price: Number((r.branchAvailability?.[0]?.branchPriceOverride ?? r.basePrice).toString()),
@@ -222,6 +225,7 @@ export async function createPreorder(input: PreorderInput) {
         branchId: "preorder",
         fulfillmentType: "DELIVERY",
         deliveryAddress: data.address,
+        deliveryLocation: data.deliveryLocation,
         guestName: data.name,
         guestPhone: whatsapp,
         guestEmail: receiptEmail(whatsapp, data.email),
@@ -256,6 +260,7 @@ export async function createPreorder(input: PreorderInput) {
     orderId: created.orderId,
     orderNumber: created.orderNumber,
     totalKobo: created.payable.totalKobo,
+    deliveryFee: Number(created.payable.deliveryFee),
     email: receiptEmail(whatsapp, data.email),
     whatsapp,
   };

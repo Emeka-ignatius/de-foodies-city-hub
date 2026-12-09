@@ -3,6 +3,7 @@
 import React, { useState, useCallback, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { useCart } from "@/lib/cart-store";
 import { CheckoutOrderSummary } from "./CheckoutOrderSummary";
 import {
@@ -69,16 +70,19 @@ export const CheckoutClient: React.FC<{
   const unavailableItems = items.filter((i) => !i.isAvailable);
   const hasUnavailable = unavailableItems.length > 0;
 
-  // Delivery fee logic: Flat ₦1,500 for delivery, ₦0 for Pickup/Dine-in
-  const deliveryFee = fulfillment.type === "DELIVERY" ? 1500 : 0;
+  // Delivery is priced by Chowdeck for the searched address (the server quotes it again when the order is made).
+  const deliveryPending = fulfillment.type === "DELIVERY" && !fulfillment.location;
+  const deliveryFee = fulfillment.type === "DELIVERY" ? (fulfillment.location?.feeNaira ?? 0) : 0;
 
-  // Validate fields based on fulfillment type
-  const validate = useCallback((): boolean => {
+  // Validate fields based on fulfillment type. Returns what's missing, in the order the fields appear.
+  const validate = useCallback((): Partial<Record<keyof FulfillmentData, string>> => {
     const newErrors: Partial<Record<keyof FulfillmentData, string>> = {};
 
     if (fulfillment.type === "DELIVERY") {
       if (!fulfillment.address?.trim()) {
         newErrors.address = "Please enter your delivery address";
+      } else if (!fulfillment.location) {
+        newErrors.address = "Press Search to price your delivery";
       }
       if (!fulfillment.contactPhone?.trim()) {
         newErrors.contactPhone = "Please provide a contact phone number";
@@ -99,8 +103,27 @@ export const CheckoutClient: React.FC<{
     }
 
     setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
+    return newErrors;
   }, [fulfillment]);
+
+  /** Tells the customer exactly what's left to fill in, and takes them to the first one. */
+  const promptMissing = (missing: Partial<Record<keyof FulfillmentData, string>>) => {
+    const todo: Partial<Record<keyof FulfillmentData, string>> = {
+      address: missing.address === "Press Search to price your delivery" ? "Tap Search on your address to get the delivery price" : "Enter your delivery address",
+      contactPhone: missing.contactPhone === "Please enter a valid phone number" ? "Check your contact phone number" : "Add a contact phone number",
+      branchId: "Choose a branch",
+      tableId: "Choose your table",
+    };
+    const keys = (["address", "contactPhone", "branchId", "tableId"] as const).filter((k) => missing[k]);
+    toast.error(keys.length > 1 ? "A few details are missing" : "One detail is missing", {
+      id: "checkout-missing", // replaces the last one instead of stacking
+      description: keys.map((k) => `• ${todo[k]}`).join("\n"),
+      descriptionClassName: "whitespace-pre-line",
+    });
+    const el = document.querySelector<HTMLElement>(`[data-field="${keys[0]}"]`);
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    el?.querySelector<HTMLElement>("input, select, button")?.focus({ preventScroll: true });
+  };
 
   const handlePay = async () => {
     setNotice(null);
@@ -114,7 +137,8 @@ export const CheckoutClient: React.FC<{
       });
       return;
     }
-    if (!validate()) return;
+    const missing = validate();
+    if (Object.keys(missing).length > 0) return promptMissing(missing);
 
     setIsProcessing(true);
 
@@ -124,7 +148,8 @@ export const CheckoutClient: React.FC<{
       const result = await createInstantOrderAction({
         branchId: fulfillment.branchId || branches[0]?.id || "",
         fulfillmentType: fulfillment.type,
-        deliveryAddress: fulfillment.address || undefined,
+        deliveryAddress: [fulfillment.address?.trim(), fulfillment.aptFloor?.trim()].filter(Boolean).join(", ") || undefined,
+        deliveryLocation: fulfillment.type === "DELIVERY" ? fulfillment.location?.token : undefined,
         tableId: fulfillment.type === "DINE_IN" ? fulfillment.tableId || undefined : undefined,
         guestEmail: userEmail || "customer@defoodiescityhub.com",
         guestPhone: fulfillment.contactPhone || undefined,
@@ -147,6 +172,9 @@ export const CheckoutClient: React.FC<{
           setFulfillment((f) => ({ ...f, tableId: "" }));
           refreshTables();
           setNotice({ kind: "warning", title: result.code === "TABLE_REQUIRED" ? "Choose your table" : "Table no longer available", message: `${result.message} You haven't been charged.` });
+        } else if (result.code === "ADDRESS_NOT_LOCATED") {
+          setFulfillment((f) => ({ ...f, location: null }));
+          setNotice({ kind: "warning", title: "Search your address again", message: `${result.message} You haven't been charged.` });
         } else if (result.code === "INVALID_ORDER") {
           setNotice({ kind: "error", title: "Check your order details", message: result.message });
         } else {
@@ -480,6 +508,7 @@ export const CheckoutClient: React.FC<{
           <PaymentPanel
             subtotal={subtotal}
             deliveryFee={deliveryFee}
+            deliveryPending={deliveryPending}
             isProcessing={isProcessing}
             disabled={items.length === 0}
             onPay={handlePay}

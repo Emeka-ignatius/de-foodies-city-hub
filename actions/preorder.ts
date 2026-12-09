@@ -4,20 +4,29 @@ import { guard, UserFacingError } from "../lib/action-result";
 import { isComingSoonOn } from "../lib/coming-soon";
 import { verifyPaystackPaymentAction } from "./orders";
 import { assignFoundingNumber, createPreorder, getPreorderReceipt, saveEventLead, saveLead, saveSoupRequest } from "../lib/preorder-service";
+import { clientIp, hit, LIMITS } from "../lib/rate-limit";
 import type { EventLeadInput, LeadInput, PreorderInput, SoupRequestInput } from "../lib/schemas/preorder";
 
 /**
- * Public actions behind the coming-soon page. They only work while the site is in coming-soon mode: once we open,
- * customers use the normal menu and checkout, and these stop accepting new pre-orders.
+ * Public actions behind the coming-soon page. The pre-order ones only work while the site is in coming-soon mode: once
+ * we open, customers use the normal menu and checkout. Soup and catering requests are leads and always work.
  */
 function requirePreordersOpen() {
   if (!isComingSoonOn()) throw new UserFacingError("Pre-orders have closed because we're open now. Please order from our menu.");
+}
+
+/** These forms are public: cap how fast one visitor can submit them (spam leads, fake pre-orders). */
+async function throttle() {
+  if (!hit(`public-form:ip:${await clientIp()}`, LIMITS.publicFormPerIp)) {
+    throw new UserFacingError("You're sending these too quickly. Please wait a few minutes and try again.");
+  }
 }
 
 /** Saves the name and WhatsApp number (and what's on the ticket) as soon as we have them. */
 export async function saveLeadAction(input: LeadInput) {
   return guard(async () => {
     requirePreordersOpen();
+    await throttle();
     return saveLead(input);
   });
 }
@@ -26,6 +35,7 @@ export async function saveLeadAction(input: LeadInput) {
 export async function createPreorderAction(input: PreorderInput) {
   return guard(async () => {
     requirePreordersOpen();
+    await throttle();
     return createPreorder(input);
   });
 }
@@ -48,18 +58,21 @@ export async function confirmPreorderPaymentAction(reference: string): Promise<C
   return { success: true, receipt };
 }
 
-/** Made-to-order soup box. */
+/**
+ * Made-to-order soup request (coming-soon page and /soups). Not a pre-order: nothing is paid here, so it keeps
+ * working after launch.
+ */
 export async function saveSoupRequestAction(input: SoupRequestInput) {
   return guard(async () => {
-    requirePreordersOpen();
+    await throttle();
     await saveSoupRequest(input);
   });
 }
 
-/** "Planning a wedding or an office lunch?" box. */
+/** Catering request (coming-soon page and /catering). Like soups, a lead rather than a pre-order, so never closed. */
 export async function saveEventLeadAction(input: EventLeadInput) {
   return guard(async () => {
-    requirePreordersOpen();
+    await throttle();
     await saveEventLead(input);
   });
 }

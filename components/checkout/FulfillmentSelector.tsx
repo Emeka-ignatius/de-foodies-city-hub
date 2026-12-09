@@ -7,6 +7,7 @@
  */
 
 import React, { useState } from "react";
+import { AddressSearch, type LocatedAddress } from "@/components/delivery/AddressSearch";
 
 export type FulfillmentType = "DELIVERY" | "PICKUP" | "DINE_IN";
 
@@ -14,6 +15,8 @@ export interface FulfillmentData {
   type: FulfillmentType;
   // Delivery
   address?: string;
+  /** Set once the address has been searched: signed map point + Chowdeck fee */
+  location?: LocatedAddress | null;
   aptFloor?: string;
   contactPhone?: string;
   // Pickup
@@ -56,14 +59,17 @@ const TABS: { id: FulfillmentType; label: string }[] = [
 function FieldWrapper({
   label,
   error,
+  field,
   children,
 }: {
   label: string;
   error?: string;
+  /** Lets checkout scroll to (and focus) this field when it's the first thing missing */
+  field?: keyof FulfillmentData;
   children: React.ReactNode;
 }) {
   return (
-    <div>
+    <div data-field={field}>
       <label
         className="block text-xs font-bold uppercase tracking-wider mb-1.5"
         style={{ color: "var(--brand-secondary-text)" }}
@@ -145,23 +151,6 @@ export const FulfillmentSelector: React.FC<Props> = ({
   const set = (key: keyof FulfillmentData, v: string) =>
     onChange({ ...value, [key]: v });
 
-  const pinIcon = (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z" />
-      <circle cx="12" cy="10" r="3" />
-    </svg>
-  );
-
   return (
     <div
       className="rounded-2xl p-5"
@@ -210,13 +199,21 @@ export const FulfillmentSelector: React.FC<Props> = ({
       {/* ── Delivery fields ── */}
       {value.type === "DELIVERY" && (
         <div className="space-y-4">
-          <FieldWrapper label="Delivery Address" error={errors.address}>
-            <InputField
-              placeholder="14 Victoria Island Road, Lagos"
+          <FieldWrapper label="Delivery Address" error={errors.address} field="address">
+            <AddressSearch
               value={value.address ?? ""}
               onChange={(v) => set("address", v)}
-              hasError={!!errors.address}
-              icon={pinIcon}
+              located={value.location ?? null}
+              onLocated={(l) => onChange({ ...value, location: l })}
+              placeholder="14 Adeola Odeku St, Victoria Island"
+              inputClassName="h-12 rounded-xl px-4 text-sm outline-none focus:ring-2 focus:ring-[var(--brand-primary)] placeholder:text-[var(--brand-secondary-text)]"
+              inputStyle={{
+                background: "var(--brand-surface-high)",
+                color: "var(--brand-on-surface)",
+                border: `1px solid ${errors.address ? "var(--brand-error)" : "var(--brand-outline-variant)"}`,
+              }}
+              buttonStyle={{ background: "var(--brand-primary)", color: "var(--brand-on-primary)" }}
+              tone={{ muted: "var(--brand-secondary-text)", error: "var(--brand-error)", accent: "var(--brand-on-surface)" }}
             />
           </FieldWrapper>
 
@@ -228,7 +225,7 @@ export const FulfillmentSelector: React.FC<Props> = ({
                 onChange={(v) => set("aptFloor", v)}
               />
             </FieldWrapper>
-            <FieldWrapper label="Contact" error={errors.contactPhone}>
+            <FieldWrapper label="Contact" error={errors.contactPhone} field="contactPhone">
               <InputField
                 placeholder="0801 234 5678"
                 value={value.contactPhone ?? ""}
@@ -244,7 +241,7 @@ export const FulfillmentSelector: React.FC<Props> = ({
       {/* ── Pickup fields ── */}
       {(value.type === "PICKUP" || value.type === "DINE_IN") && (
         <div>
-          <FieldWrapper label={value.type === "PICKUP" ? "Pick-up Branch" : "Branch"} error={errors.branchId}>
+          <FieldWrapper label={value.type === "PICKUP" ? "Pick-up Branch" : "Branch"} error={errors.branchId} field="branchId">
             <div
               className="relative rounded-xl"
               style={{
@@ -291,7 +288,7 @@ export const FulfillmentSelector: React.FC<Props> = ({
       {/* ── Dine-in: pick from the tables this branch has set up ── */}
       {value.type === "DINE_IN" && (
         <div className="mt-4">
-          <FieldWrapper label="Choose your table" error={errors.tableId}>
+          <FieldWrapper label="Choose your table" error={errors.tableId} field="tableId">
             {tables === null ? (
               <p className="text-sm" style={{ color: "var(--brand-secondary-text)" }}>
                 Loading tables…

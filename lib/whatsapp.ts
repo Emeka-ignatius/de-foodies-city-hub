@@ -128,6 +128,47 @@ export function soupRequestMessage(o: SoupMessageInput): string {
   ].join("\n\n");
 }
 
+export interface CateringMessageInput {
+  name: string;
+  eventType: string;
+  date?: string;
+  guests?: string;
+  area?: string;
+  note?: string;
+}
+
+/** Customer → us: a catering request from /catering. */
+export function cateringRequestMessage(o: CateringMessageInput): string {
+  return [
+    `Hi De-Foodies! 👋 I'd like catering for a ${o.eventType.toLowerCase()}.`,
+    [
+      o.date ? `Date: ${o.date}` : null,
+      o.guests ? `Guests: ${o.guests}` : null,
+      o.area ? `Area: ${o.area}` : null,
+      o.note ? `Details: ${o.note}` : null,
+      `Name: ${o.name}`,
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    "Please send me a menu and quote.",
+  ].join("\n\n");
+}
+
+/**
+ * Admin → a customer whose order was just delivered: ask for a Google review (the playbook's #1 local-search lever).
+ * Without a review link it still asks for feedback, so the button is useful before the Business Profile is live.
+ */
+export function reviewRequestMessage(o: { name: string; reviewUrl?: string | null }): string {
+  const first = o.name.trim().split(/\s+/)[0] || "there";
+  return [
+    `Hi ${first}! This is De-Foodies City Hub. 👋`,
+    "Thank you for ordering with us. We hope you enjoyed it!",
+    o.reviewUrl
+      ? `If you did, would you leave us a quick Google review? It takes a minute and really helps a small kitchen:\n${o.reviewUrl}`
+      : "How was everything? A quick reply with what you liked (or what we can do better) would mean a lot.",
+  ].join("\n\n");
+}
+
 /** Admin → someone who asked for a soup. */
 export function soupFollowUpMessage(o: { name: string; note?: string | null }): string {
   const first = o.name.trim().split(/\s+/)[0] || "there";

@@ -4,10 +4,12 @@ import { MealPlanAdmin } from "../../../components/admin/MealPlanAdmin";
 import { RunBillingButton } from "../../../components/admin/RunBillingButton";
 import { isFeatureEnabled, FEATURES } from "../../../lib/features";
 import { getAdminMealPlan } from "../../../lib/meal-plan-service";
+import { requirePageRole, ADMIN_ROLES } from "@/lib/page-guard";
 
 export const dynamic = "force-dynamic";
 
 export default async function MealPrepAdminPage() {
+  await requirePageRole(ADMIN_ROLES, "/admin/meal-prep"); // must run before any data loads (see lib/page-guard.ts)
   const [data, live, session] = await Promise.all([
     getAdminMealPlan(),
     isFeatureEnabled(FEATURES.MEAL_PREP.key),

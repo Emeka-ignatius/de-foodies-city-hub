@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { BentoGrid } from "@/components/bento/BentoGrid";
 import { BentoMenuItem } from "@/components/bento/BentoCard";
 import { ItemDetailModal } from "@/components/menu/ItemDetailModal";
 import { SiteFooter } from "@/components/layout/SiteFooter";
+import { useCart } from "@/lib/cart-store";
 
 export interface HomeClientSectionProps {
   items: BentoMenuItem[];
@@ -12,12 +13,45 @@ export interface HomeClientSectionProps {
   branchName: string;
 }
 
+const hasChoices = (item: BentoMenuItem) => (item.modifierGroups ?? []).some((g) => g.options.length > 0);
+
 export const HomeClientSection: React.FC<HomeClientSectionProps> = ({
   items,
   isBranchActive,
   branchName,
 }) => {
   const [selectedItem, setSelectedItem] = useState<BentoMenuItem | null>(null);
+  const [added, setAdded] = useState<{ n: number; title: string } | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { addItem } = useCart();
+
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
+
+  /**
+   * The add (+) button, the same rule as the pre-order menu: a dish with options (a combo) opens the choices;
+   * anything else goes straight into the cart with no pop-up. Phones see it print on the ticket at the bottom.
+   */
+  const quickAdd = (item: BentoMenuItem) => {
+    if (!item.isAvailable || !isBranchActive) return;
+    if (hasChoices(item)) return setSelectedItem(item);
+    const price = Number(item.basePrice);
+    addItem({
+      menuItemId: item.id,
+      title: item.title,
+      imageUrl: item.imageUrl,
+      unit: item.unit ?? null,
+      basePrice: price,
+      selectedModifiers: [],
+      lineUnitPrice: price,
+      quantity: 1,
+      isAvailable: true,
+    });
+    setAdded((a) => ({ n: (a?.n ?? 0) + 1, title: item.title }));
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setAdded(null), 2200);
+  };
 
   return (
     <>
@@ -26,15 +60,28 @@ export const HomeClientSection: React.FC<HomeClientSectionProps> = ({
         isBranchActive={isBranchActive}
         branchName={branchName}
         onSelectItem={(item) => setSelectedItem(item)}
+        onAddItem={quickAdd}
       />
 
       <SiteFooter />
 
-      {/* Screen 02 — Item Detail Modal */}
+      {/* Screen 02 — Item Detail Modal: tapping a card, or choosing options for a combo */}
       <ItemDetailModal
         item={selectedItem}
         onClose={() => setSelectedItem(null)}
       />
+
+      {/* Desktop confirmation (phones already see the line print on the ticket at the bottom) */}
+      <div aria-live="polite" className="max-lg:sr-only fixed top-20 left-1/2 -translate-x-1/2 z-40 pointer-events-none">
+        {added && (
+          <p
+            key={added.n}
+            className="pf-pop rounded-full px-5 py-2.5 text-sm font-bold shadow-lg"
+            style={{ background: "var(--brand-on-surface)", color: "var(--brand-surface)" }}>
+            ✓ {added.title} added to your cart
+          </p>
+        )}
+      </div>
     </>
   );
 };

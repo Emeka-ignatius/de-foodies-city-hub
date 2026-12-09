@@ -3,6 +3,11 @@ import Link from "next/link";
 import { auth } from "../../auth";
 import { homeForRole } from "../../lib/roles";
 import { SignOutButton } from "../../components/admin/SignOutButton";
+import type { Metadata } from "next";
+import { NO_INDEX } from "@/lib/seo";
+
+// Private area: keep it out of Google and AI search results.
+export const metadata: Metadata = { robots: NO_INDEX };
 
 export default async function DeliveryLayout({ children }: { children: React.ReactNode }) {
   const session = await auth();

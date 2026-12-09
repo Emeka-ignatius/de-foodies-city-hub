@@ -99,7 +99,7 @@ describe("Auth Server Actions", () => {
 
       const res = await signUpAction({
         email: "New@Example.com",
-        password: "securepassword",
+        password: "securepassw0rd",
         name: "New User",
       });
 

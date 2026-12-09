@@ -1,10 +1,12 @@
 import React from "react";
 import { CatalogAdmin } from "../../../components/admin/CatalogAdmin";
 import { getCatalog } from "../../../lib/catalog-service";
+import { requirePageRole, ADMIN_ROLES } from "@/lib/page-guard";
 
 export const dynamic = "force-dynamic";
 
 export default async function CatalogPage() {
+  await requirePageRole(ADMIN_ROLES, "/admin/catalog"); // must run before any data loads (see lib/page-guard.ts)
   const { categories, dishes } = await getCatalog();
 
   return (

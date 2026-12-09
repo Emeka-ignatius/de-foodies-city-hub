@@ -5,6 +5,7 @@ import { markOrderPaid } from "../lib/order-service";
 import type { CreateOrderInput } from "../lib/schemas/orders";
 import { OrderRuleError, type OrderFailure, type PaymentFailure } from "../lib/order-errors";
 import { paidTowardOrderKobo } from "../lib/paystack-amount";
+import { clientIp, hit, LIMITS } from "../lib/rate-limit";
 
 export type CreateOrderResult =
   | ({ ok: true } & Awaited<ReturnType<typeof createOrderOrThrow>>)
@@ -15,6 +16,9 @@ export type CreateOrderResult =
  * as `{ ok: false, code, message, menuItemIds }` because a thrown message would be hidden in production.
  */
 export async function createInstantOrderAction(input: CreateOrderInput): Promise<CreateOrderResult> {
+  if (!hit(`order-create:ip:${await clientIp()}`, LIMITS.orderCreatePerIp)) {
+    return { ok: false, code: "RATE_LIMITED", message: "Too many orders from this connection. Please wait a few minutes.", menuItemIds: [] };
+  }
   try {
     return { ok: true, ...(await createOrderOrThrow(input)) };
   } catch (err) {
@@ -42,6 +46,13 @@ export type VerifyPaymentResult =
  * customer sees the real situation, which matters most here: they may already have been charged.
  */
 export async function verifyPaystackPaymentAction(reference: string): Promise<VerifyPaymentResult> {
+  // Paystack references are short and plain; refuse anything else before it reaches Paystack's URL.
+  if (typeof reference !== "string" || !/^[A-Za-z0-9._=-]{1,100}$/.test(reference)) {
+    return { success: false, code: "NOT_CONFIRMED", message: "That payment reference isn't valid." };
+  }
+  if (!hit(`pay-verify:ip:${await clientIp()}`, LIMITS.paymentVerifyPerIp)) {
+    return { success: false, code: "UNAVAILABLE", message: "We couldn't confirm your payment right now. Please wait a minute and try again." };
+  }
   const secretKey = process.env.PAYSTACK_SECRET_KEY;
   if (!secretKey) {
     console.error("[verifyPaystackPaymentAction] PAYSTACK_SECRET_KEY is not configured");
@@ -58,6 +69,7 @@ export async function verifyPaystackPaymentAction(reference: string): Promise<Ve
       "Content-Type": "application/json",
     },
     cache: "no-store",
+    signal: AbortSignal.timeout(15_000),
   }).catch(() => null);
 
   if (!res || !res.ok) {
@@ -65,8 +77,8 @@ export async function verifyPaystackPaymentAction(reference: string): Promise<Ve
     return { success: false, code: "UNAVAILABLE", message: "We couldn't confirm your payment right now." };
   }
 
-  const payload = await res.json();
-  if (!payload.status || payload.data?.status !== "success") {
+  const payload = await res.json().catch(() => null);
+  if (!payload?.status || payload.data?.status !== "success") {
     return {
       success: false,
       code: "NOT_CONFIRMED",

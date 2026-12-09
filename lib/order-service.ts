@@ -4,6 +4,7 @@ import { computePayable } from "./pricing";
 import { canRoleTransitionStatus } from "./auth-guard";
 import { publishOrderEvent } from "./order-events";
 import { startOfBusinessDay } from "./branch-availability";
+import { chowdeckStatus, courierLabel, courierStepFor, knownPickupPoint, rideMinutes } from "./delivery-pricing";
 
 async function emit(orderNumber: string, type: "order.paid" | "order.status" | "order.issue") {
   const o = await db.instantOrder.findUnique({
@@ -39,12 +40,12 @@ export async function markOrderPaid(opts: {
 }) {
   const order = await db.instantOrder.findUnique({
     where: { orderNumber: opts.orderNumber },
-    select: { totalAmount: true, fulfillmentType: true, isPreorder: true, preorderHold: true },
+    select: { totalAmount: true, fulfillmentType: true, deliveryFee: true, isPreorder: true, preorderHold: true },
   });
   if (!order) throw new Error(`Order ${opts.orderNumber} not found`);
 
   if (opts.paidKobo !== undefined) {
-    const expected = computePayable(order.totalAmount.toString(), order.fulfillmentType).totalKobo;
+    const expected = computePayable(order.totalAmount.toString(), order.fulfillmentType, order.deliveryFee).totalKobo;
     if (opts.paidKobo !== expected) {
       throw new Error("Paid amount does not match order total");
     }
@@ -170,16 +171,78 @@ const STATUS_TO_STEP: Record<FulfillmentStatus, string> = {
 
 const STAFF: Role[] = [Role.SYSTEM_ADMIN, Role.ADMIN, Role.KITCHEN_STAFF, Role.DELIVERY_AGENT];
 
+/** How often the tracking page may ask Chowdeck for news about one order (Chowdeck sends no webhooks). */
+const COURIER_CHECK_MS = 45_000;
+const STEP_ORDER: FulfillmentStatus[] = [
+  FulfillmentStatus.CONFIRMED,
+  FulfillmentStatus.PREPARING,
+  FulfillmentStatus.READY,
+  FulfillmentStatus.OUT_FOR_DELIVERY,
+  FulfillmentStatus.DELIVERED,
+];
+
+/**
+ * Pulls the latest from Chowdeck for a booked delivery and moves our order along with it: rider picked it up →
+ * Out for delivery, Chowdeck says delivered → Delivered. Only ever moves forward. Throttled unless `force`.
+ * Never throws for Chowdeck problems: tracking keeps working on what we already know.
+ */
+export async function syncCourier(orderId: string, opts: { force?: boolean } = {}) {
+  const o = await db.instantOrder.findUnique({ where: { id: orderId } });
+  if (!o?.courierReference || o.status === FulfillmentStatus.CANCELLED || o.status === FulfillmentStatus.DELIVERED) return o;
+  if (!opts.force && o.courierCheckedAt && Date.now() - o.courierCheckedAt.getTime() < COURIER_CHECK_MS) return o;
+
+  let news: Awaited<ReturnType<typeof chowdeckStatus>>;
+  try {
+    news = await chowdeckStatus(o.courierReference);
+  } catch (err) {
+    await db.instantOrder.update({ where: { id: o.id }, data: { courierCheckedAt: new Date() } });
+    if (opts.force) throw err;
+    return o;
+  }
+
+  await db.instantOrder.update({
+    where: { id: o.id },
+    data: {
+      courierStatus: news.status,
+      courierCheckedAt: new Date(),
+      ...(news.riderName ? { courierRiderName: news.riderName } : {}),
+      ...(news.riderPhone ? { courierRiderPhone: news.riderPhone } : {}),
+    },
+  });
+
+  const to = courierStepFor(news.status) as FulfillmentStatus | null;
+  if (to && o.paymentStatus === PaymentStatus.PAID && STEP_ORDER.indexOf(to) > STEP_ORDER.indexOf(o.status)) {
+    const res = await db.instantOrder.updateMany({ where: { id: o.id, status: o.status }, data: { status: to } });
+    if (res.count > 0) {
+      await db.orderStatusHistory.create({ data: { orderId: o.id, status: to, note: `Chowdeck: ${courierLabel(news.status)}` } });
+      await emit(o.orderNumber, "order.status");
+    }
+  }
+  return db.instantOrder.findUnique({ where: { id: o.id } });
+}
+
 /** Returns a tracking snapshot only to the order's owner (or staff). */
 export async function getTrackingSnapshot(orderNumber: string, viewer: { id: string; role: Role }) {
+  const found = await db.instantOrder.findUnique({ where: { orderNumber }, select: { id: true, userId: true, courierReference: true } });
+  if (!found) return null;
+  if (found.userId !== viewer.id && !STAFF.includes(viewer.role)) return null;
+  if (found.courierReference) await syncCourier(found.id);
+
   const o = await db.instantOrder.findUnique({
     where: { orderNumber },
-    include: { items: true, branch: { select: { name: true } } },
+    include: { items: true, branch: { select: { name: true, latitude: true, longitude: true } } },
   });
   if (!o) return null;
-  if (o.userId !== viewer.id && !STAFF.includes(viewer.role)) return null;
 
-  let pay = computePayable(o.totalAmount.toString(), o.fulfillmentType);
+  // Real points for the map, and a delivery estimate from the distance (never a made-up route).
+  const kitchen = o.fulfillmentType === "DELIVERY" ? knownPickupPoint(o.branch) : null;
+  const customer = o.deliveryLat != null && o.deliveryLng != null ? { lat: o.deliveryLat, lng: o.deliveryLng } : null;
+  const ride = kitchen && customer ? rideMinutes(kitchen, customer) : null;
+  const PREP_MINUTES = 15;
+  const step = STATUS_TO_STEP[o.status];
+  const kitchenLeft = step === "confirmed" || step === "preparing" ? PREP_MINUTES : 0;
+
+  let pay = computePayable(o.totalAmount.toString(), o.fulfillmentType, o.deliveryFee);
   if (o.subscriptionCycleId) {
     // Meal-prep deliveries are priced from the subscription's frozen prices: no menu tax on top.
     const cycle = await db.subscriptionCycle.findUnique({
@@ -204,7 +267,13 @@ export async function getTrackingSnapshot(orderNumber: string, viewer: { id: str
     },
     status: STATUS_TO_STEP[o.status],
     awaitingPayment: o.status === FulfillmentStatus.AWAITING_PAYMENT,
-    estimatedMinutesRemaining: 15,
+    estimatedMinutesRemaining: PREP_MINUTES,
+    /** Kitchen still to finish + the ride; null when we don't know both points */
+    etaMinutes: o.fulfillmentType === "DELIVERY" && ride != null ? kitchenLeft + ride : null,
+    map: o.fulfillmentType === "DELIVERY" ? { kitchen, customer } : null,
+    courier: o.courierReference
+      ? { label: courierLabel(o.courierStatus), riderName: o.courierRiderName, riderPhone: o.courierRiderPhone }
+      : null,
     isDelayed: false,
     items: o.items.map((i) => {
       const mods = JSON.parse(i.modifiersSnapshotJson || "[]") as { name: string; priceDelta: string }[];

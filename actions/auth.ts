@@ -7,24 +7,27 @@ import { signIn, signOut } from "../auth";
 import { AuthError } from "next-auth";
 import { Role } from "@prisma/client";
 import { resolvePostLoginPath } from "../lib/roles";
+import { BCRYPT_ROUNDS, PasswordSchema } from "../lib/password-policy";
+import { clientIp, hit, LIMITS } from "../lib/rate-limit";
 
 // ─────────────────────────────────────────────────────────────
 // Validation Schemas
 // ─────────────────────────────────────────────────────────────
 
-const SignUpSchema = z.object({
-  email: z.string().email("Please provide a valid email address."),
-  password: z
-    .string()
-    .min(6, "Password must be at least 6 characters long."),
-  name: z.string().min(2, "Name must be at least 2 characters long."),
-  phone: z.string().optional(),
-});
+// .strict(): anything beyond these fields (role, isAdmin, isActive…) is refused outright, never stored.
+const SignUpSchema = z
+  .object({
+    email: z.string().trim().max(254).email("Please provide a valid email address."),
+    password: PasswordSchema,
+    name: z.string().trim().min(2, "Name must be at least 2 characters long.").max(80, "That name is too long."),
+    phone: z.string().trim().max(25).optional(),
+  })
+  .strict();
 
 const LoginSchema = z.object({
-  callbackUrl: z.string().optional(),
-  email: z.string().email("Please provide a valid email address."),
-  password: z.string().min(1, "Password is required."),
+  callbackUrl: z.string().max(500).optional(),
+  email: z.string().max(254).email("Please provide a valid email address."),
+  password: z.string().min(1, "Password is required.").max(256),
 });
 
 export type AuthActionResult = {
@@ -47,6 +50,9 @@ export async function signUpAction(
   input: z.infer<typeof SignUpSchema>
 ): Promise<AuthActionResult> {
   try {
+    if (!hit(`signup:ip:${await clientIp()}`, LIMITS.signUpPerIp)) {
+      return { success: false, error: "Too many sign-up attempts. Please try again later." };
+    }
     const validated = SignUpSchema.safeParse(input);
     if (!validated.success) {
       return {
@@ -70,7 +76,7 @@ export async function signUpAction(
     }
 
     // Hash password
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(password, BCRYPT_ROUNDS);
 
     // Create user
     const newUser = await db.user.create({
@@ -95,11 +101,8 @@ export async function signUpAction(
     };
   } catch (error: unknown) {
     console.error("[signUpAction] Error:", error);
-    return {
-      success: false,
-      error:
-        error instanceof Error ? error.message : "Failed to register account.",
-    };
+    // Never send internal error text (database messages, stack details) to the browser.
+    return { success: false, error: "Failed to register account. Please try again." };
   }
 }
 

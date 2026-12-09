@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { auth } from "../auth";
 import { guard, UserFacingError } from "../lib/action-result";
-import { adminSetStatus, assignDelivery, cancelOrder, retryRefund } from "../lib/admin-orders-service";
+import { adminSetStatus, assignDelivery, bookCourier, cancelOrder, locateOrderAddress, refreshCourier, retryRefund } from "../lib/admin-orders-service";
 
 async function requireAdmin() {
   const user = (await auth())?.user;
@@ -30,4 +30,13 @@ export async function assignDeliveryAction(orderId: string, agentId: string | nu
 }
 export async function retryRefundAction(orderId: string) {
   return run((a) => retryRefund(a, orderId));
+}
+export async function locateOrderAddressAction(orderId: string) {
+  return run(() => locateOrderAddress(orderId));
+}
+export async function bookCourierAction(orderId: string) {
+  return run((a) => bookCourier(a, orderId));
+}
+export async function refreshCourierAction(orderId: string) {
+  return run(() => refreshCourier(orderId));
 }

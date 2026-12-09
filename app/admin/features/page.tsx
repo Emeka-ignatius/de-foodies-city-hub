@@ -3,10 +3,12 @@ import Link from "next/link";
 import { auth } from "../../../auth";
 import { FeatureToggles } from "../../../components/admin/FeatureToggles";
 import { listFeatureFlags } from "../../../lib/features";
+import { requirePageRole, ADMIN_ROLES } from "@/lib/page-guard";
 
 export const dynamic = "force-dynamic";
 
 export default async function FeaturesPage() {
+  await requirePageRole(ADMIN_ROLES, "/admin/features"); // must run before any data loads (see lib/page-guard.ts)
   const session = await auth();
   if (session?.user?.role !== "SYSTEM_ADMIN") {
     return (

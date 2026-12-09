@@ -3,10 +3,12 @@ import Link from "next/link";
 import { TablesAdmin } from "../../../components/admin/TablesAdmin";
 import { listBranches } from "../../../lib/menu-admin-service";
 import { getTablesForAdmin } from "../../../lib/tables-service";
+import { requirePageRole, ADMIN_ROLES } from "@/lib/page-guard";
 
 export const dynamic = "force-dynamic";
 
 export default async function TablesPage({ searchParams }: { searchParams: Promise<{ branch?: string }> }) {
+  await requirePageRole(ADMIN_ROLES, "/admin/tables"); // must run before any data loads (see lib/page-guard.ts)
   const [branches, { branch: wanted }] = await Promise.all([listBranches(), searchParams]);
 
   if (branches.length === 0) {

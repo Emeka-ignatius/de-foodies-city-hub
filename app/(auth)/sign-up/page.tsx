@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { signUpAction, loginAction } from "@/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 
 function SignUpForm() {
   const router = useRouter();
@@ -120,14 +121,13 @@ function SignUpForm() {
           >
             Password
           </label>
-          <Input
+          <PasswordInput
             id="password"
-            type="password"
             required
-            minLength={6}
+            minLength={8} maxLength={72}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="At least 6 characters"
+            placeholder="8+ characters, a letter and a number"
             className="h-10 px-3.5 py-2.5 rounded-xl bg-[var(--brand-surface-high)] border border-[var(--glass-border)] text-[var(--brand-on-surface)] placeholder:text-[var(--brand-secondary-text)]/60 text-sm focus-visible:ring-[#F29F05] focus-visible:border-[#F29F05]"
           />
         </div>

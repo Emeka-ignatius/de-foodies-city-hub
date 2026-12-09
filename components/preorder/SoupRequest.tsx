@@ -2,17 +2,11 @@
 
 import React, { useState } from "react";
 import { saveSoupRequestAction } from "@/actions/preorder";
+import Link from "next/link";
 import { soupRequestMessage, waLink } from "@/lib/whatsapp";
+import { SOUPS as SOUP_INFO, SOUP_STEPS as STEPS } from "@/constants/lead-content";
 
-const SOUPS = ["Egusi", "Ogbono", "Afang", "Vegetable", "Oha", "Another soup"];
-
-const STEPS = [
-  "You tell us the soup you want (Egusi, Ogbono, Afang, Vegetable, Oha, and so on).",
-  "We send you a costed market list, with our service charge already included.",
-  "You confirm and pay for the list.",
-  "We buy the ingredients fresh from the market.",
-  "We cook it the way you want: we come to your home and cook there, or we cook at ours, package it, and deliver to you.",
-];
+const SOUPS = [...SOUP_INFO.map((s) => s.name.replace(/ Soup$/, "")), "Another soup"];
 
 type Where = "home" | "delivery";
 
@@ -20,9 +14,22 @@ type Where = "home" | "delivery";
  * Made-to-order soups. There is no fixed price, so there is nothing to pay here: we collect what they want, and
  * the costed market list is agreed with them on WhatsApp.
  */
-export function SoupRequest({ id, areas, businessWhatsApp }: { id: string; areas: string[]; businessWhatsApp: string }) {
-  const [open, setOpen] = useState(false);
-  const [soup, setSoup] = useState("");
+export function SoupRequest({
+  id,
+  areas,
+  businessWhatsApp,
+  variant = "full",
+  initialSoup = "",
+}: {
+  id: string;
+  areas: string[];
+  businessWhatsApp: string;
+  /** "full": intro, steps and a link to /soups (coming-soon page). "form": just the open form (the /soups page explains the rest). */
+  variant?: "full" | "form";
+  initialSoup?: string;
+}) {
+  const [open, setOpen] = useState(variant === "form");
+  const [soup, setSoup] = useState(initialSoup);
   const [other, setOther] = useState("");
   const [where, setWhere] = useState<Where | "">("");
   const [people, setPeople] = useState("");
@@ -67,26 +74,33 @@ export function SoupRequest({ id, areas, businessWhatsApp }: { id: string; areas
   return (
     <section id={id} className="scroll-mt-16 rounded-2xl p-5 sm:p-6" style={{ background: "var(--brand-surface)", border: "1px solid var(--brand-outline-variant)" }} aria-labelledby={`${id}-h`}>
       <h2 id={`${id}-h`} className="font-heading font-black text-xl">
-        Made-to-order soups
+        {variant === "form" ? "Request your soup" : "Made-to-order soups"}
       </h2>
       <p className="mt-1 text-sm sm:text-base" style={{ color: "var(--brand-secondary-text)" }}>
-        Soups are not on the fixed menu. We cook them fresh, to your order.
+        {variant === "form" ? "Free to send. You only pay once you've seen and agreed to the market list." : "Soups are not on the fixed menu. We cook them fresh, to your order."}
       </p>
 
-      <h3 className="mt-5 text-xs font-bold uppercase tracking-wider" style={{ color: "var(--brand-secondary-text)" }}>
-        How it works
-      </h3>
-      <ol className="mt-2 space-y-2 text-sm">
-        {STEPS.map((s, i) => (
-          <li key={s} className="flex gap-3">
-            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-black" style={{ background: "var(--brand-primary)", color: "var(--brand-on-primary)" }} aria-hidden="true">
-              {i + 1}
-            </span>
-            <span className="leading-6">{s}</span>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-4 text-sm font-semibold">Pricing is simple: cost of ingredients plus a service charge. Transport or delivery is added where it applies.</p>
+      {variant === "full" && (
+        <>
+          <h3 className="mt-5 text-xs font-bold uppercase tracking-wider" style={{ color: "var(--brand-secondary-text)" }}>
+            How it works
+          </h3>
+          <ol className="mt-2 space-y-2 text-sm">
+            {STEPS.map((s, i) => (
+              <li key={s} className="flex gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-black" style={{ background: "var(--brand-primary)", color: "var(--brand-on-primary)" }} aria-hidden="true">
+                  {i + 1}
+                </span>
+                <span className="leading-6">{s}</span>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-4 text-sm font-semibold">Pricing is simple: cost of ingredients plus a service charge. Transport or delivery is added where it applies.</p>
+          <Link href="/soups" className="mt-2 inline-block text-sm font-semibold underline underline-offset-4" style={{ color: "var(--brand-primary)" }}>
+            More about our soups
+          </Link>
+        </>
+      )}
 
       {state === "sent" ? (
         <div role="status" className="mt-5 space-y-3">

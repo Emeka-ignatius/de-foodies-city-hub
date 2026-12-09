@@ -1,10 +1,12 @@
 import { FulfillmentStatus, PaymentStatus, Prisma } from "@prisma/client";
 import { db } from "./db";
 import { UserFacingError } from "./action-result";
-import { announceOrder, changeOrderStatus } from "./order-service";
+import { announceOrder, changeOrderStatus, syncCourier } from "./order-service";
 import { refundTransaction } from "./paystack-server";
 import { sendOrderCancelledEmail } from "./mail";
 import { startOfBusinessDay } from "./branch-availability";
+import { AddressLookupError, bookChowdeck, courierLabel, CourierError, geocodeAddress } from "./delivery-pricing";
+import { businessFacts } from "./seo";
 
 const PAGE_SIZE = 25;
 
@@ -141,6 +143,10 @@ function toRow(o: OrderWithDetail, now: Date) {
     customerEmail: o.guestEmail ?? o.user?.email ?? null,
     customerPhone: o.guestPhone ?? o.user?.phone ?? null,
     address: o.deliveryAddress,
+    deliveryFee: o.fulfillmentType === "DELIVERY" ? (o.deliveryFee != null ? Number(o.deliveryFee) : null) : null,
+    onMap: o.deliveryLat != null && o.deliveryLng != null,
+    courierReference: o.courierReference,
+    courierStatus: o.courierStatus,
     tableNumber: o.tableNumber,
     assignedAgentId: o.assignedAgentId,
     assignedAgentName: o.assignedAgent?.name ?? null,
@@ -160,6 +166,76 @@ export type AdminOrderRow = ReturnType<typeof toRow>;
 // ───────────────────────── actions on an order ─────────────────────────
 
 interface Actor { id: string; role: string }
+
+// ───────────────────────── Chowdeck ─────────────────────────
+
+/**
+ * Places an older order's typed address on the map (one Google lookup) so a rider can be booked for it.
+ * Orders placed with the address search already have their point. Returns where Google put it, to check.
+ */
+export async function locateOrderAddress(orderId: string) {
+  const o = await db.instantOrder.findUnique({ where: { id: orderId } });
+  if (!o || o.fulfillmentType !== "DELIVERY" || !o.deliveryAddress) throw new UserFacingError("This order has no delivery address.");
+  const q = [o.deliveryAddress, o.deliveryArea].filter(Boolean).join(", ");
+  let found;
+  try {
+    found = await geocodeAddress(q, { city: businessFacts().city });
+  } catch (err) {
+    throw new UserFacingError(err instanceof AddressLookupError ? err.message : "Couldn't look up the address.");
+  }
+  const p = found[0];
+  await db.instantOrder.update({ where: { id: o.id }, data: { deliveryLat: p.lat, deliveryLng: p.lng } });
+  return { label: p.label, others: found.length - 1 };
+}
+
+/** Books a Chowdeck rider for a paid delivery order (once). */
+export async function bookCourier(actor: Actor, orderId: string) {
+  const o = await db.instantOrder.findUnique({ where: { id: orderId }, include: { user: { select: { name: true, email: true, phone: true } } } });
+  if (!o || o.fulfillmentType !== "DELIVERY") throw new UserFacingError("Only delivery orders can be sent with Chowdeck.");
+  if (o.paymentStatus !== PaymentStatus.PAID) throw new UserFacingError("This order hasn't been paid.");
+  if (o.status === FulfillmentStatus.CANCELLED || o.status === FulfillmentStatus.DELIVERED) throw new UserFacingError("This order is already finished.");
+  if (o.courierReference) throw new UserFacingError(`A Chowdeck rider is already booked (${o.courierReference}).`);
+  if (o.deliveryLat == null || o.deliveryLng == null) throw new UserFacingError("Find this address on the map first.");
+  const phone = o.guestPhone ?? o.user?.phone;
+  if (!phone) throw new UserFacingError("This order has no customer phone number for the rider.");
+
+  let booked;
+  try {
+    booked = await bookChowdeck({
+      orderNumber: o.orderNumber,
+      branchId: o.branchId,
+      lat: o.deliveryLat,
+      lng: o.deliveryLng,
+      address: [o.deliveryAddress, o.deliveryArea].filter(Boolean).join(", "),
+      customerName: o.guestName ?? o.user?.name ?? "Customer",
+      customerPhone: phone,
+      customerEmail: o.guestEmail ?? o.user?.email,
+      orderKobo: Math.round(Number(o.totalAmount) * 100),
+    });
+  } catch (err) {
+    throw new UserFacingError(err instanceof CourierError ? err.message : "Couldn't book the rider. Please try again.");
+  }
+  await db.instantOrder.update({
+    where: { id: o.id },
+    data: { courierReference: booked.reference, courierStatus: booked.status, courierBookedAt: new Date() },
+  });
+  console.info(`[delivery] ${actor.id} booked Chowdeck ${booked.reference} for ${o.orderNumber} at ₦${booked.priceNaira}`);
+  return { message: `Chowdeck rider booked (${booked.reference}). Chowdeck charged ₦${booked.priceNaira.toLocaleString("en-NG")}.` };
+}
+
+/** Asks Chowdeck where a booked delivery is up to, saves it, and moves the order along if the rider has. */
+export async function refreshCourier(orderId: string) {
+  const o = await db.instantOrder.findUnique({ where: { id: orderId }, select: { id: true, courierReference: true } });
+  if (!o?.courierReference) throw new UserFacingError("No Chowdeck rider is booked for this order.");
+  let s;
+  try {
+    s = await syncCourier(o.id, { force: true });
+  } catch (err) {
+    throw new UserFacingError(err instanceof CourierError ? err.message : "Couldn't reach Chowdeck.");
+  }
+  const rider = [s?.courierRiderName, s?.courierRiderPhone].filter(Boolean).join(" · ");
+  return { message: `Chowdeck: ${courierLabel(s?.courierStatus) ?? "no news yet"}${rider ? ` · rider ${rider}` : ""}` };
+}
 
 /** Moves a PAID order to any step (admin override). Unpaid orders can only be cancelled; payment confirmation is the webhook's job. */
 export async function adminSetStatus(actor: Actor, orderId: string, to: string, note?: string) {

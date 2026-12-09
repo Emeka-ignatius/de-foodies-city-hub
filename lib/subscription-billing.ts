@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
+import { newOrderNumber } from "./order-number";
 import { sendSubscriptionChargeFailedEmail } from "./mail";
 import { announceOrder } from "./order-service";
 import { chargeAuthorization, verifyTransaction } from "./paystack-server";
@@ -99,7 +100,7 @@ type CycleForCharge = Prisma.SubscriptionCycleGetPayload<{
 async function createOrderForCycle(cycle: CycleForOrder): Promise<string> {
   const s = cycle.subscription;
   const unit = round2(Number(s.mealPriceSnapshot) * (1 - Number(s.discountPercentSnapshot) / 100));
-  const orderNumber = `DF-SUB-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const orderNumber = newOrderNumber("DF-SUB");
 
   await db.$transaction(async (tx) => {
     const order = await tx.instantOrder.create({

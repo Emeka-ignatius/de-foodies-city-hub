@@ -2,13 +2,25 @@ import React from "react";
 import Link from "next/link";
 import Image from "next/image";
 
+// Real pages only: "#" placeholders are dead ends for visitors and for search crawlers.
+const WHATSAPP = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "").replace(/\D/g, "");
 const FOOTER_LINKS = [
-  { label: "Locations", href: "#locations" },
-  { label: "About Us", href: "#about" },
-  { label: "Contact", href: "#contact" },
-  { label: "Sustainability", href: "#sustainability" },
-  { label: "Careers", href: "#careers" },
-] as const;
+  { label: "Menu", href: "/" },
+  { label: "Soups", href: "/soups" },
+  { label: "Catering", href: "/catering" },
+  { label: "FAQ", href: "/faq" },
+  { label: "Meal Plans", href: "/subscriptions" },
+  { label: "Track an order", href: "/orders" },
+  ...(WHATSAPP ? [{ label: "Contact", href: `https://wa.me/${WHATSAPP}` }] : []),
+];
+
+// Profile URLs come from env vars; a network with no URL set is hidden instead of linking to "#".
+const SOCIAL_HREF: Record<string, string> = {
+  Instagram: process.env.NEXT_PUBLIC_INSTAGRAM_URL ?? "",
+  "Twitter / X": process.env.NEXT_PUBLIC_X_URL ?? "",
+  Facebook: process.env.NEXT_PUBLIC_FACEBOOK_URL ?? "",
+  WhatsApp: WHATSAPP ? `https://wa.me/${WHATSAPP}` : "",
+};
 
 const SOCIAL_LINKS = [
   {
@@ -95,7 +107,7 @@ export const SiteFooter: React.FC = () => {
             <p
               className="text-xs mt-1"
               style={{ color: "var(--brand-secondary-text)" }}>
-              Authentic Flavors, Delivered Fresh.
+              Authentic Nigerian Food, Delivered Fresh in Lagos.
             </p>
           </div>
 
@@ -140,10 +152,12 @@ export const SiteFooter: React.FC = () => {
           </div>
           {/* Social links */}
           <div className="flex items-center gap-3">
-            {SOCIAL_LINKS.map((social) => (
+            {SOCIAL_LINKS.filter((social) => SOCIAL_HREF[social.label]).map((social) => (
               <Link
                 key={social.label}
-                href={social.href}
+                href={SOCIAL_HREF[social.label]}
+                target="_blank"
+                rel="noopener noreferrer"
                 aria-label={social.label}
                 className="
                   h-8 w-8 rounded-lg flex items-center justify-center

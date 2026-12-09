@@ -1,3 +1,4 @@
+import { NO_INDEX } from "@/lib/seo";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -7,7 +8,8 @@ import { getTrackingSnapshot, listMyOrders } from "@/lib/order-service";
 import type { ITrackingOrderSnapshot } from "@/lib/types";
 
 export const metadata: Metadata = {
-  title: "Order Tracking | De-Foodies City Hub",
+  title: "Order Tracking",
+  robots: NO_INDEX,
   description: "Track your De-Foodies order status in real-time.",
 };
 
