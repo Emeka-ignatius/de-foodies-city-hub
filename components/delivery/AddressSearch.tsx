@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { quoteDeliveryAction, searchDeliveryAddressAction } from "@/actions/delivery";
 import { naira } from "@/lib/whatsapp";
+import type { CourierChoice, CourierId } from "@/lib/delivery-pricing";
 
 export interface LocatedAddress {
   /** Signed map point (or standard-fee pass) to send with the order */
@@ -10,8 +11,20 @@ export interface LocatedAddress {
   feeNaira: number;
   /** Where Google placed it, shown back so the customer can check */
   label: string;
-  /** false when the standard fee applies (search unavailable or Chowdeck didn't answer) */
+  /** false when the standard fee applies (search unavailable or no courier could price it) */
   priced: boolean;
+  /** Who delivers: the customer's pick from `choices`. Null with the standard fee. */
+  courier: CourierId | null;
+  /** Ways to deliver here, cheapest first (Chowdeck, our rider) */
+  choices: CourierChoice[];
+  /** Rough road distance from the kitchen */
+  km: number | null;
+}
+
+/** The same address with a different courier picked. */
+export function withCourier(l: LocatedAddress, id: CourierId): LocatedAddress {
+  const c = l.choices.find((x) => x.id === id);
+  return c ? { ...l, courier: c.id, feeNaira: c.feeNaira } : l;
 }
 
 // ── Browser layer: the same address searched again on this phone never leaves the phone ──
@@ -74,7 +87,8 @@ interface Props {
 
 /**
  * Delivery address with a Search button. Google is only asked when the customer presses Search on the full address,
- * never while they type, which keeps the Maps bill down. The fee shown comes from Chowdeck for that exact place.
+ * never while they type, which keeps the Maps bill down. Prices come from Chowdeck (live quote) and our own rider
+ * (distance bands) for that exact place, and the customer picks who delivers.
  * Editing the address afterwards clears the fee, so the price always matches what the rider will be sent to.
  */
 export function AddressSearch({ value, onChange, located, onLocated, inputRef, searchRef, placeholder, inputClassName, inputStyle, buttonStyle, tone }: Props) {
@@ -89,7 +103,16 @@ export function AddressSearch({ value, onChange, located, onLocated, inputRef, s
     setBusy(null);
     if (!r || !r.ok) return setError(r && !r.ok ? r.error : "Couldn't get a delivery price. Please try again.");
     setOptions(null);
-    onLocated({ token: o.token, feeNaira: r.data.feeNaira, label: o.label, priced: r.data.priced });
+    const best = r.data.choices[0]; // cheapest first
+    onLocated({
+      token: o.token,
+      feeNaira: best?.feeNaira ?? r.data.feeNaira,
+      label: o.label,
+      priced: !!best,
+      courier: best?.id ?? null,
+      choices: r.data.choices,
+      km: r.data.km,
+    });
   };
 
   const search = async () => {
@@ -106,7 +129,7 @@ export function AddressSearch({ value, onChange, located, onLocated, inputRef, s
       const r = await searchDeliveryAddressAction(q).catch(() => null);
       setBusy(null);
       if (!r || !r.ok) return setError(r && !r.ok ? r.error : "Search failed. Please try again.");
-      if (r.data.status === "flat") return onLocated({ token: r.data.token, feeNaira: r.data.feeNaira, label: "", priced: false });
+      if (r.data.status === "flat") return onLocated({ token: r.data.token, feeNaira: r.data.feeNaira, label: "", priced: false, courier: null, choices: [], km: null });
       found = r.data.options;
       saveSearch(q, found);
     }
@@ -185,18 +208,59 @@ export function AddressSearch({ value, onChange, located, onLocated, inputRef, s
           </div>
         )}
         {located && !busy && (
-          <p style={{ color: tone.muted }}>
-            {located.label ? (
-              <>
-                <span aria-hidden="true">📍 </span>
-                {located.label} ·{" "}
-              </>
-            ) : null}
-            <span className="font-bold" style={{ color: tone.accent }}>
-              Delivery {naira(located.feeNaira)}
-            </span>
-            {located.label && <span> · Wrong place? Edit the address and search again.</span>}
-          </p>
+          <div>
+            <p style={{ color: tone.muted }}>
+              {located.label ? (
+                <>
+                  <span aria-hidden="true">📍 </span>
+                  {located.label}
+                  {located.km ? ` · about ${Math.max(1, Math.round(located.km))} km from our kitchen` : ""}
+                  {located.choices.length < 2 ? " · " : ""}
+                </>
+              ) : null}
+              {located.choices.length < 2 && (
+                <span className="font-bold" style={{ color: tone.accent }}>
+                  Delivery {naira(located.feeNaira)}
+                  {located.choices[0] ? ` by ${located.choices[0].label}` : ""}
+                </span>
+              )}
+            </p>
+            {located.choices.length > 1 && (
+              <fieldset className="mt-2">
+                <legend className="font-bold" style={{ color: tone.muted }}>
+                  Who should deliver?
+                </legend>
+                <div className="mt-1 grid gap-1.5">
+                  {located.choices.map((c) => {
+                    const on = located.courier === c.id;
+                    return (
+                      <label
+                        key={c.id}
+                        className="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2"
+                        style={{ border: `${on ? 2 : 1}px solid ${on ? tone.accent : tone.muted}` }}>
+                        <span className="flex items-center gap-2">
+                          <input
+                            type="radio"
+                            name="delivery-courier"
+                            checked={on}
+                            onChange={() => onLocated(withCourier(located, c.id))}
+                            style={{ accentColor: tone.accent }}
+                          />
+                          <span className="font-bold" style={{ color: on ? tone.accent : undefined }}>
+                            {c.label}
+                          </span>
+                        </span>
+                        <span className="font-bold tabular-nums" style={{ color: on ? tone.accent : undefined }}>
+                          {naira(c.feeNaira)}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
+            {located.label && <p className="mt-1" style={{ color: tone.muted }}>Wrong place? Edit the address and search again.</p>}
+          </div>
         )}
         {!located && !options && !busy && !error && value.trim().length >= 8 && (
           <p style={{ color: tone.muted }}>Press Search to see your delivery price.</p>

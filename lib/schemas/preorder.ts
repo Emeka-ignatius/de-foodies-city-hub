@@ -19,6 +19,8 @@ export const PreorderInputSchema = z.object({
   area: z.string().trim().max(80).optional(),
   /** Signed map point from the address search; prices the delivery with Chowdeck */
   deliveryLocation: z.string().max(2000).optional(),
+  /** Who the customer picked to deliver: Chowdeck or our own rider */
+  deliveryCourier: z.enum(["chowdeck", "own"]).optional(),
   /** Optional: only used for Paystack's receipt. When empty we generate one behind the scenes. */
   email: z.union([z.literal(""), z.string().trim().email("That email doesn't look right")]).optional(),
   items: z.array(OrderItemSchema).min(1, "Add something to your ticket first").max(40),

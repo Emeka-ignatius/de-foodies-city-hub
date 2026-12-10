@@ -53,8 +53,9 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
     }
   }
 
-  // Delivery is priced per address by Chowdeck, from the map point our own address search signed. Done before the
-  // transaction because it's a network call. Falls back to the standard fee if Chowdeck doesn't answer.
+  // Delivery is priced per address, from the map point our own address search signed, for the courier the customer
+  // picked (Chowdeck's live quote or our rider's distance band). Done before the transaction because it's a network
+  // call. Falls back to the other courier, then the standard fee, if the pick can't be priced.
   let delivery: Awaited<ReturnType<typeof priceDelivery>> | null = null;
   if (validated.fulfillmentType === "DELIVERY") {
     if (isLiveDeliveryPricing() && !verifyLocation(validated.deliveryLocation)) {
@@ -63,7 +64,7 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
         validated.deliveryLocation ? "Your address search has expired. Please search your address again." : "Search your delivery address first so we can price your delivery."
       );
     }
-    delivery = await priceDelivery(validated.deliveryLocation, { branchId: validated.branchId });
+    delivery = await priceDelivery(validated.deliveryLocation, { branchId: validated.branchId, courier: validated.deliveryCourier });
   }
 
   return await db.$transaction(async (tx: any) => {
@@ -206,7 +207,12 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
         status: FulfillmentStatus.AWAITING_PAYMENT,
         totalAmount,
         ...(delivery
-          ? { deliveryFee: delivery.feeNaira, deliveryLat: delivery.point?.lat ?? null, deliveryLng: delivery.point?.lng ?? null }
+          ? {
+              deliveryFee: delivery.feeNaira,
+              deliveryLat: delivery.point?.lat ?? null,
+              deliveryLng: delivery.point?.lng ?? null,
+              deliveryCourier: delivery.courier,
+            }
           : {}),
         ...(preorder ? { isPreorder: true, preorderHold: true, deliveryArea: preorder.area ?? null } : {}),
       },
@@ -247,6 +253,8 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
       orderNumber: order.orderNumber,
       totalAmount,
       payable,
+      /** Who will deliver (may differ from the customer's pick if that courier couldn't price it) */
+      deliveryCourier: delivery?.courier ?? null,
       status: order.status,
       paymentStatus: order.paymentStatus,
     };

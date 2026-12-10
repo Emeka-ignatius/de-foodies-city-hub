@@ -22,6 +22,7 @@ export async function sendPasswordResetEmail(to: string, resetUrl: string): Prom
     const { error } = await new Resend(apiKey).emails.send({
       from: FROM,
       to,
+      ...(REPLY_TO ? { replyTo: REPLY_TO } : {}),
       subject: "Reset your De-Foodies password",
       html: `
         <div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;color:#121212">
@@ -45,14 +46,41 @@ export async function sendPasswordResetEmail(to: string, resetUrl: string): Prom
   }
 }
 
-async function sendEmail(to: string, subject: string, html: string, text: string): Promise<boolean> {
+/** Where customer replies go (e.g. your Zoho inbox). Resend only sends; it doesn't receive. */
+const REPLY_TO = (process.env.MAIL_REPLY_TO || "").trim() || undefined;
+
+/**
+ * Sends one email through Resend. Never throws: returns false when it couldn't be sent, so an email problem
+ * never breaks a payment, a status change or a sign-up.
+ *
+ * `idempotencyKey`: Resend drops a second send with the same key within 24 hours, so a retried webhook or a
+ * double click can't email the customer twice.
+ */
+export async function sendEmail(
+  to: string,
+  subject: string,
+  html: string,
+  text: string,
+  opts: { idempotencyKey?: string; tag?: string } = {}
+): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY;
   if (!apiKey) {
     console.warn(`[mail] RESEND_API_KEY is not set — "${subject}" not sent to ${to}.`);
     return false;
   }
   try {
-    const { error } = await new Resend(apiKey).emails.send({ from: FROM, to, subject, html, text });
+    const { error } = await new Resend(apiKey).emails.send(
+      {
+        from: FROM,
+        to,
+        subject,
+        html,
+        text,
+        ...(REPLY_TO ? { replyTo: REPLY_TO } : {}),
+        ...(opts.tag ? { tags: [{ name: "type", value: opts.tag.replace(/[^a-zA-Z0-9_-]/g, "_") }] } : {}),
+      },
+      opts.idempotencyKey ? { idempotencyKey: opts.idempotencyKey } : undefined
+    );
     if (error) {
       console.error("[mail] Resend rejected the email:", error);
       return false;
@@ -102,18 +130,6 @@ export function sendStaffInviteEmail(to: string, name: string | null, roleLabel:
     "You've been added to the De-Foodies team",
     wrap(`<h2 style="margin:0 0 12px">Welcome to the team</h2><p>${hello} you've been added to De-Foodies City Hub as <strong>${roleLabel}</strong>.</p><p>Choose a password to activate your account. This link works for 3 days.</p>${button(setupUrl, "Set my password")}`),
     `${hello} you've been added to De-Foodies City Hub as ${roleLabel}. Set your password (link works for 3 days): ${setupUrl}`
-  );
-}
-
-export function sendOrderCancelledEmail(to: string, orderNumber: string, refunded: boolean) {
-  const refundLine = refunded
-    ? "Your payment is being refunded to the card or bank you paid with. Refunds usually arrive within 3 to 7 working days."
-    : "";
-  return sendEmail(
-    to,
-    `Your De-Foodies order ${orderNumber} was cancelled`,
-    wrap(`<h2 style="margin:0 0 12px">Order cancelled</h2><p>We're sorry, your order <strong>${orderNumber}</strong> couldn't be completed and has been cancelled.</p>${refundLine ? `<p>${refundLine}</p>` : ""}<p>If you have any questions, just reply to this email.</p>`),
-    `Your order ${orderNumber} was cancelled. ${refundLine}`
   );
 }
 

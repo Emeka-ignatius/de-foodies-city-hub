@@ -144,7 +144,7 @@ export function PreorderExperience(props: Props) {
     total: number;
   } | null>(null);
   const [tried, setTried] = useState(false);
-  /** Set once the address has been searched: its signed map point and the Chowdeck fee for it */
+  /** Set once the address has been searched: its signed map point, the courier picked and its fee */
   const [located, setLocated] = useState<LocatedAddress | null>(null);
   const lastSaved = useRef("");
   const [lastPrinted, setLastPrinted] = useState<PrintedLine | null>(null);
@@ -196,7 +196,7 @@ export function PreorderExperience(props: Props) {
 
   const sub = lines.reduce((n, l) => n + l.unit * l.qty, 0);
   const tax = Math.round(sub * taxRate * 100) / 100;
-  // Priced by Chowdeck for this address once it's been searched; nothing is added until then.
+  // Priced for this address (Chowdeck or our rider) once it's been searched; nothing is added until then.
   const delivery = lines.length && located ? located.feeNaira : 0;
   const total = sub + tax + delivery;
   // Once paid, the ticket shows a frozen copy, so tapping "Add" on the menu can't change a paid ticket.
@@ -284,6 +284,7 @@ export function PreorderExperience(props: Props) {
       address: address.trim(),
       area: area || undefined,
       deliveryLocation: located?.token,
+      deliveryCourier: located?.courier ?? undefined,
       email: email.trim() || undefined,
       items: toItems(lines),
     }).catch(() => null);
@@ -302,7 +303,9 @@ export function PreorderExperience(props: Props) {
     // The fee is quoted again when the order is made; charge (and show) exactly what the server worked out.
     const chargedDelivery = o.deliveryFee;
     const chargedTotal = sub + tax + chargedDelivery;
-    if (located && chargedDelivery !== located.feeNaira) setLocated({ ...located, feeNaira: chargedDelivery });
+    if (located && (chargedDelivery !== located.feeNaira || o.deliveryCourier !== located.courier)) {
+      setLocated({ ...located, feeNaira: chargedDelivery, courier: o.deliveryCourier });
+    }
     let settled = false; // Paystack can fire "close" after "success"; a paid ticket must never look cancelled
     try {
       await openPaystackModal({

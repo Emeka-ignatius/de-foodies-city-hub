@@ -220,6 +220,8 @@ model InstantOrder {
   /// Where Google placed the customer's address (used to quote and book Chowdeck)
   deliveryLat         Float?
   deliveryLng         Float?
+  /// Who the customer chose to deliver: "chowdeck" or "own" (our rider). Null = standard fee, staff decide.
+  deliveryCourier     String?
   /// Chowdeck booking: their delivery reference and last known status
   courierReference    String?              @unique
   courierStatus       String?

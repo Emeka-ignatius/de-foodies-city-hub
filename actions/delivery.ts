@@ -6,9 +6,10 @@ import { DELIVERY_FEE_NAIRA } from "../lib/pricing";
 import { businessFacts } from "../lib/seo";
 import {
   AddressLookupError,
+  type CourierChoice,
   geocodeAddress,
   isLiveDeliveryPricing,
-  priceDelivery,
+  deliveryChoices,
   signFlatPass,
   signPoint,
   verifyLocation,
@@ -66,12 +67,27 @@ export async function searchDeliveryAddressAction(query: string) {
   });
 }
 
-/** The delivery fee to the address the customer picked. Chowdeck quotes are free, so no limit here. */
+export interface DeliveryQuoteResult {
+  label: string;
+  /** Ways to deliver to this address, cheapest first. Empty = the standard fee applies (feeNaira). */
+  choices: CourierChoice[];
+  /** The standard fee, used only when choices is empty */
+  feeNaira: number;
+  /** Rough road distance from the kitchen, for the customer's information */
+  km: number | null;
+}
+
+/** Delivery prices to the address the customer picked: Chowdeck and our own rider. Chowdeck quotes are free. */
 export async function quoteDeliveryAction(token: string) {
-  return guard(async () => {
+  return guard<DeliveryQuoteResult>(async () => {
     const loc = verifyLocation(token);
     if (!loc) throw new UserFacingError("Your address search has expired. Please search again.");
-    const priced = await priceDelivery(token);
-    return { feeNaira: priced.feeNaira, label: loc === "flat" ? "" : loc.label, priced: priced.source === "chowdeck" };
+    if (loc === "flat" || !isLiveDeliveryPricing()) return { label: loc === "flat" ? "" : loc.label, choices: [], feeNaira: DELIVERY_FEE_NAIRA, km: null };
+    try {
+      const { choices, km } = await deliveryChoices(loc);
+      return { label: loc.label, choices, feeNaira: DELIVERY_FEE_NAIRA, km };
+    } catch {
+      return { label: loc.label, choices: [], feeNaira: DELIVERY_FEE_NAIRA, km: null };
+    }
   });
 }

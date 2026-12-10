@@ -10,7 +10,8 @@
 | `PAYSTACK_SECRET_KEY` | **Live** secret key (`sk_live_…`). |
 | `NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY` | **Live** public key (`pk_live_…`). |
 | `RESEND_API_KEY` | Resend API key. |
-| `MAIL_FROM` | e.g. `De-Foodies <orders@yourdomain.com>`. Needs a domain verified in Resend, otherwise emails only reach you. |
+| `MAIL_FROM` | e.g. `De-Foodies City Hub <orders@defoodiescityhub.com>`. The domain must be verified in Resend (Domains → add the DNS records), otherwise emails only reach you. |
+| `MAIL_REPLY_TO` | Optional. Where customer replies go, e.g. your Zoho inbox `support@defoodiescityhub.com`. Resend only sends mail; it can't receive it. |
 | `BLOB_READ_WRITE_TOKEN` | Vercel → Storage → create a Blob store → connect to the project. Needed for dish photo uploads. |
 | `CRON_SECRET` | Long random string. Only needed once meal-prep subscriptions are switched on. |
 
@@ -38,6 +39,7 @@ While `COMING_SOON=true`, the public site is one page where people can already b
 | `CHOWDECK_MERCHANT_REF` | Same page (looks like `ref_…`) |
 | `GOOGLE_MAPS_API_KEY` | Google Cloud key with **only the Geocoding API** enabled. `API_KEY` is also read, but the clearer name is preferred |
 | `KITCHEN_LOCATION` | Optional. Rider pickup point as `latitude,longitude` (e.g. `6.4355,3.4567`). If empty, the branch address is looked up once and saved |
+| `OWN_RIDER_BANDS` | Optional. Our own rider's price by road distance from the kitchen, as `km:fee` pairs. Default `5:2000,10:3500,20:4500,*:5500` (`*` = any distance further). Drop the `*` band to stop offering our rider past the last distance; `off` hides our rider. Customers see this next to Chowdeck's live price and choose |
 
 How it works: the customer types the full address and presses **Search**. That is the only time Google is called, and only for an address nobody has searched in the last 30 days: answers are cached in the customer's browser, in server memory and in the `AddressLookup` table (30 days is the most Google's terms allow). Max 15 Google searches per visitor per 10 minutes; cached answers don't count. Chowdeck then quotes the fee for that exact point; the server quotes again when the order is created and saves the fee on the order. If Chowdeck or Google is down the customer pays the standard ₦1,500 instead of being blocked. With either key missing, delivery stays at the flat ₦1,500.
 

@@ -5,6 +5,7 @@ import { canRoleTransitionStatus } from "./auth-guard";
 import { publishOrderEvent } from "./order-events";
 import { startOfBusinessDay } from "./branch-availability";
 import { chowdeckStatus, courierLabel, courierStepFor, knownPickupPoint, rideMinutes } from "./delivery-pricing";
+import { emailOrderConfirmed, emailOrderStatus } from "./order-emails";
 
 async function emit(orderNumber: string, type: "order.paid" | "order.status" | "order.issue") {
   const o = await db.instantOrder.findUnique({
@@ -40,7 +41,7 @@ export async function markOrderPaid(opts: {
 }) {
   const order = await db.instantOrder.findUnique({
     where: { orderNumber: opts.orderNumber },
-    select: { totalAmount: true, fulfillmentType: true, deliveryFee: true, isPreorder: true, preorderHold: true },
+    select: { id: true, totalAmount: true, fulfillmentType: true, deliveryFee: true, isPreorder: true, preorderHold: true },
   });
   if (!order) throw new Error(`Order ${opts.orderNumber} not found`);
 
@@ -80,6 +81,7 @@ export async function markOrderPaid(opts: {
       await afterPreorderPaid(opts.orderNumber);
     }
     if (!order.preorderHold) await emit(opts.orderNumber, "order.paid");
+    await emailOrderConfirmed(order.id); // first paid order gets the "first order" version
   }
 
   if (processed === 0) {
@@ -130,6 +132,7 @@ export async function changeOrderStatus(opts: {
     data: { orderId: order.id, status: opts.to, changedByUserId: opts.userId, note: opts.note },
   });
   await emit(order.orderNumber, "order.status");
+  await emailOrderStatus(order.id, opts.to);
   return { orderNumber: order.orderNumber, status: opts.to };
 }
 
@@ -216,6 +219,7 @@ export async function syncCourier(orderId: string, opts: { force?: boolean } = {
     if (res.count > 0) {
       await db.orderStatusHistory.create({ data: { orderId: o.id, status: to, note: `Chowdeck: ${courierLabel(news.status)}` } });
       await emit(o.orderNumber, "order.status");
+      await emailOrderStatus(o.id, to);
     }
   }
   return db.instantOrder.findUnique({ where: { id: o.id } });

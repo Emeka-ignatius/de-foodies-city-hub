@@ -226,6 +226,7 @@ export async function createPreorder(input: PreorderInput) {
         fulfillmentType: "DELIVERY",
         deliveryAddress: data.address,
         deliveryLocation: data.deliveryLocation,
+        deliveryCourier: data.deliveryCourier,
         guestName: data.name,
         guestPhone: whatsapp,
         guestEmail: receiptEmail(whatsapp, data.email),
@@ -261,6 +262,7 @@ export async function createPreorder(input: PreorderInput) {
     orderNumber: created.orderNumber,
     totalKobo: created.payable.totalKobo,
     deliveryFee: Number(created.payable.deliveryFee),
+    deliveryCourier: created.deliveryCourier,
     email: receiptEmail(whatsapp, data.email),
     whatsapp,
   };
