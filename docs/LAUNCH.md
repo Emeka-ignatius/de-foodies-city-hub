@@ -45,6 +45,15 @@ How it works: the customer types the full address and presses **Search**. That i
 
 Booking riders: in `/admin/orders`, open a paid delivery order → **Book Chowdeck rider** (when the food is nearly ready). Older orders without a map point show **Find address on map** first. **Check rider status** refreshes Chowdeck's status.
 
+### Takeaway packs
+
+No settings needed. Delivery and pickup orders pay for packs; dine-in never does:
+
+- Combos and spaghetti plates: ₦400 each. Turkey Rice Feast: ₦600 (pack + salad container). Salad: ₦200.
+- Loose items (rice by the scoop, proteins, plantain, stew) share **one** ₦400 pack per order.
+- Change any dish in `/admin/catalog` → edit → "Takeaway pack charge per portion" (empty = automatic, 0 = no pack).
+- Packs are shown as their own line and are not taxed (VAT is on the food). The rule lives in `constants/pricing.ts`.
+
 ## 2. Set up the live database (once)
 
 ```

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useCallback, useEffect } from "react";
+import { packCharge } from "@/constants/pricing";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -73,6 +74,8 @@ export const CheckoutClient: React.FC<{
   // Delivery is priced for the searched address and the courier picked (the server quotes it again when the order is made).
   const deliveryPending = fulfillment.type === "DELIVERY" && !fulfillment.location;
   const deliveryFee = fulfillment.type === "DELIVERY" ? (fulfillment.location?.feeNaira ?? 0) : 0;
+  // Takeaway packs (none for dine-in). The server works this out again from the live menu.
+  const packFee = packCharge(items.map((i) => ({ pack: i.pack, quantity: i.quantity })), fulfillment.type);
 
   // Validate fields based on fulfillment type. Returns what's missing, in the order the fields appear.
   const validate = useCallback((): Partial<Record<keyof FulfillmentData, string>> => {
@@ -509,6 +512,7 @@ export const CheckoutClient: React.FC<{
           <PaymentPanel
             subtotal={subtotal}
             deliveryFee={deliveryFee}
+            packFee={packFee}
             deliveryPending={deliveryPending}
             isProcessing={isProcessing}
             disabled={items.length === 0}

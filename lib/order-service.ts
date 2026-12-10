@@ -41,12 +41,12 @@ export async function markOrderPaid(opts: {
 }) {
   const order = await db.instantOrder.findUnique({
     where: { orderNumber: opts.orderNumber },
-    select: { id: true, totalAmount: true, fulfillmentType: true, deliveryFee: true, isPreorder: true, preorderHold: true },
+    select: { id: true, totalAmount: true, fulfillmentType: true, deliveryFee: true, packFee: true, isPreorder: true, preorderHold: true },
   });
   if (!order) throw new Error(`Order ${opts.orderNumber} not found`);
 
   if (opts.paidKobo !== undefined) {
-    const expected = computePayable(order.totalAmount.toString(), order.fulfillmentType, order.deliveryFee).totalKobo;
+    const expected = computePayable(order.totalAmount.toString(), order.fulfillmentType, order.deliveryFee, order.packFee).totalKobo;
     if (opts.paidKobo !== expected) {
       throw new Error("Paid amount does not match order total");
     }
@@ -246,7 +246,7 @@ export async function getTrackingSnapshot(orderNumber: string, viewer: { id: str
   const step = STATUS_TO_STEP[o.status];
   const kitchenLeft = step === "confirmed" || step === "preparing" ? PREP_MINUTES : 0;
 
-  let pay = computePayable(o.totalAmount.toString(), o.fulfillmentType, o.deliveryFee);
+  let pay = computePayable(o.totalAmount.toString(), o.fulfillmentType, o.deliveryFee, o.packFee);
   if (o.subscriptionCycleId) {
     // Meal-prep deliveries are priced from the subscription's frozen prices: no menu tax on top.
     const cycle = await db.subscriptionCycle.findUnique({
@@ -255,7 +255,7 @@ export async function getTrackingSnapshot(orderNumber: string, viewer: { id: str
     });
     const fee = Number(cycle?.subscription.deliveryFeeSnapshot ?? 0);
     const total = Number(o.totalAmount);
-    pay = { subtotal: (total - fee).toFixed(2), deliveryFee: fee.toFixed(2), tax: "0.00", total: total.toFixed(2), totalKobo: Math.round(total * 100) };
+    pay = { subtotal: (total - fee).toFixed(2), packFee: "0.00", deliveryFee: fee.toFixed(2), tax: "0.00", total: total.toFixed(2), totalKobo: Math.round(total * 100) };
   }
 
   return {
@@ -299,6 +299,7 @@ export async function getTrackingSnapshot(orderNumber: string, viewer: { id: str
     }),
     subtotal: Number(pay.subtotal),
     deliveryFee: Number(pay.deliveryFee),
+    packFee: Number(pay.packFee),
     taxAndFees: Number(pay.tax),
     total: Number(pay.total),
   };

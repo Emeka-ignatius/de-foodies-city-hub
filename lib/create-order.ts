@@ -5,7 +5,7 @@ import { isSoldOut } from "./branch-availability";
 import { resolveModifiers } from "./modifiers";
 import { getEnabledFulfillmentTypes } from "./features";
 import { assertTableOrderable } from "./tables-service";
-import { calculateOrderTotal, computePayable } from "./pricing";
+import { calculateOrderTotal, computePayable, dishPack, packCharge } from "./pricing";
 import { CreateOrderSchema, CreateOrderInput } from "./schemas/orders";
 import { OrderRuleError } from "./order-errors";
 import { isLiveDeliveryPricing, priceDelivery, verifyLocation } from "./delivery-pricing";
@@ -97,7 +97,7 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
     const menuItemIds = validated.items.map((i) => i.menuItemId);
     const menuItems = await tx.menuItem.findMany({
       where: { id: { in: menuItemIds } },
-      include: { modifierGroups: { include: { options: true } } },
+      include: { modifierGroups: { include: { options: true } }, category: { select: { slug: true } } },
     });
 
     const branchMenuItems = await tx.branchMenuItem.findMany({
@@ -188,6 +188,14 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
 
     // 3. Calculate authoritative server-side total
     const totalAmount = calculateOrderTotal(pricingInput);
+    // Takeaway packs, from the live menu (never the browser): own packs per portion + one shared pack for loose items.
+    const packFee = packCharge(
+      validated.items.map((ci) => {
+        const m = resolvedMenuItems[ci.menuItemId];
+        return { pack: m ? dishPack({ slug: m.slug, categorySlug: m.category?.slug, isCombo: m.isBentoCombo, packFee: m.packFee }) : null, quantity: ci.quantity };
+      }),
+      validated.fulfillmentType
+    );
     const orderNumber = newOrderNumber();
 
     // 4. Create InstantOrder with initial status AWAITING_PAYMENT and PENDING paymentStatus
@@ -206,6 +214,7 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
         paymentStatus: PaymentStatus.PENDING,
         status: FulfillmentStatus.AWAITING_PAYMENT,
         totalAmount,
+        packFee,
         ...(delivery
           ? {
               deliveryFee: delivery.feeNaira,
@@ -246,7 +255,7 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
       });
     }
 
-    const payable = computePayable(totalAmount, validated.fulfillmentType, delivery?.feeNaira);
+    const payable = computePayable(totalAmount, validated.fulfillmentType, delivery?.feeNaira, packFee);
 
     return {
       orderId: order.id,

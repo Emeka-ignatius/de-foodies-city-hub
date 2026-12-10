@@ -92,6 +92,8 @@ interface DishDraft {
   categoryId: string;
   imageUrl: string;
   prepTimeMinutes: string;
+  /** Empty = automatic */
+  packFee: string;
   isBentoCombo: boolean;
 }
 
@@ -102,6 +104,7 @@ const draftOf = (d: CatalogDish | null, categoryId: string): DishDraft => ({
   categoryId: d?.categoryId ?? categoryId,
   imageUrl: d?.imageUrl ?? "",
   prepTimeMinutes: String(d?.prepTimeMinutes ?? 20),
+  packFee: d?.packFee != null ? String(d.packFee) : "",
   isBentoCombo: d?.isBentoCombo ?? false,
 });
 
@@ -124,6 +127,7 @@ const DishForm: React.FC<{
       categoryId: f.categoryId,
       imageUrl: f.imageUrl || null,
       prepTimeMinutes: Number(f.prepTimeMinutes),
+      packFee: f.packFee.trim() === "" ? null : Number(f.packFee.replace(/,/g, "")),
       isBentoCombo: f.isBentoCombo,
     };
     const ok = await run(() => (dish ? updateDishAction(dish.id, input) : createDishAction(input)), dish ? "Dish saved" : `Added ${f.title.trim()}`);
@@ -155,6 +159,13 @@ const DishForm: React.FC<{
         <label className="text-xs text-neutral-400">
           Prep time (minutes)
           <input inputMode="numeric" className={`${field} block w-full mt-1`} value={f.prepTimeMinutes} onChange={(e) => set("prepTimeMinutes", e.target.value)} />
+        </label>
+        <label className="text-xs text-neutral-400 sm:col-span-2">
+          Takeaway pack charge per portion (₦)
+          <input inputMode="numeric" className={`${field} block w-full mt-1`} value={f.packFee} onChange={(e) => set("packFee", e.target.value)} placeholder="Automatic" />
+          <span className="mt-1 block text-[11px] text-neutral-500">
+            Leave empty for automatic: combos and spaghetti plates ₦400, Turkey Rice Feast ₦600, salad ₦200, and loose items (rice scoops, proteins, extras) share one ₦400 pack per order. Type 0 if this dish needs no pack. Dine-in never pays for packs.
+          </span>
         </label>
       </div>
       <label className="text-xs text-neutral-400 block">

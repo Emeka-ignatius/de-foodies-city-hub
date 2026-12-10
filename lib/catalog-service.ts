@@ -70,6 +70,8 @@ export interface CatalogDish {
   isAvailable: boolean;
   isBentoCombo: boolean;
   prepTimeMinutes: number;
+  /** Pack charge per portion; null = automatic (constants/pricing.ts dishPack) */
+  packFee: number | null;
   categoryId: string;
   groups: CatalogGroup[];
 }
@@ -94,6 +96,7 @@ export async function getCatalog(): Promise<{ categories: CatalogCategory[]; dis
       isAvailable: i.isAvailable,
       isBentoCombo: i.isBentoCombo,
       prepTimeMinutes: i.prepTimeMinutes,
+      packFee: i.packFee,
       categoryId: i.categoryId,
       groups: i.modifierGroups.map((g) => ({
         id: g.id,
@@ -151,6 +154,8 @@ export interface DishInput {
   categoryId: string;
   imageUrl?: string | null;
   prepTimeMinutes?: number;
+  /** Pack charge per portion in naira; null/undefined = automatic, 0 = no pack */
+  packFee?: number | null;
   isBentoCombo?: boolean;
 }
 
@@ -159,12 +164,15 @@ function dishFields(input: DishInput) {
   if (description.length > 600) throw new UserFacingError("The description is too long (max 600 characters).");
   const prep = input.prepTimeMinutes ?? 20;
   if (!Number.isInteger(prep) || prep < 1 || prep > 240) throw new UserFacingError("Prep time must be between 1 and 240 minutes.");
+  const packFee = input.packFee ?? null;
+  if (packFee !== null && (!Number.isInteger(packFee) || packFee < 0 || packFee > 10000)) throw new UserFacingError("The pack charge must be a whole number of naira (0 for no pack), or empty for automatic.");
   return {
     title: name(input.title, "dish"),
     description: description || null,
     basePrice: money(input.basePrice, "The price"),
     imageUrl: validateImageUrl(input.imageUrl),
     prepTimeMinutes: prep,
+    packFee,
     isBentoCombo: !!input.isBentoCombo,
   };
 }

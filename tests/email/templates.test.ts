@@ -16,6 +16,7 @@ const order: EmailOrder = {
   ],
   subtotal: 10900,
   tax: 817.5,
+  packFee: 0,
   deliveryFee: 3500,
   total: 15217.5,
   address: "22 Road, Festac Town",

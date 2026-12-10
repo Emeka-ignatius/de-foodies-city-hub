@@ -28,6 +28,8 @@ export interface ICartItem {
   lineTotal: number;
   /** Can go stale if item sells out mid-session */
   isAvailable: boolean;
+  /** Takeaway pack per portion (constants/pricing.ts dishPack). Null/missing = loose, shares the order's one pack. */
+  pack?: number | null;
 }
 
 export interface ICartState {
@@ -118,6 +120,8 @@ export interface ITrackingOrderSnapshot {
   items: ITrackingSnapshotItem[];
   subtotal: number;
   deliveryFee: number;
+  /** Takeaway packs (0 for dine-in and older orders) */
+  packFee?: number;
   taxAndFees: number;
   total: number;
 }

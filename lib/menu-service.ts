@@ -70,6 +70,7 @@ export async function getPublicMenuCatalog(branchId?: string): Promise<{
           isFeatured: item.isFeatured ?? false,
           isCombo: item.isBentoCombo ?? item.isCombo ?? false,
           prepTimeMinutes: item.prepTimeMinutes ?? null,
+          packFee: item.packFee ?? null,
           unit: item.unit ?? null,
           category: {
             name: item.category.title ?? item.category.name ?? "",

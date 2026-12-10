@@ -24,6 +24,8 @@ export interface EmailOrder {
   items: EmailOrderItem[];
   subtotal: number;
   tax: number;
+  /** Takeaway packs (0 for dine-in and older orders) */
+  packFee: number;
   deliveryFee: number;
   total: number;
   /** Delivery address, for delivery orders */
@@ -164,6 +166,7 @@ function receipt(o: EmailOrder, title = "Order receipt") {
     <div style="height:1px;background:${C.border};margin:8px 0"></div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
       ${line("Subtotal", naira(o.subtotal))}
+      ${o.packFee > 0 ? line("Takeaway packs", naira(o.packFee)) : ""}
       ${line("VAT (7.5%)", naira(o.tax))}
       ${o.fulfillmentType === "DELIVERY" ? line("Delivery", naira(o.deliveryFee)) : ""}
     </table>
@@ -307,7 +310,7 @@ export function orderConfirmedEmail(site: Site, o: EmailOrder, opts: { firstOrde
         ? `Your first De-Foodies order is confirmed (#${o.orderNumber})`
         : `Order #${o.orderNumber} confirmed: we're on it`,
     html,
-    text: `${title}\n\n${lead}\n\nOrder #${o.orderNumber}\n${itemsText(o)}\nSubtotal: ${naira(o.subtotal)}\nVAT: ${naira(o.tax)}${
+    text: `${title}\n\n${lead}\n\nOrder #${o.orderNumber}\n${itemsText(o)}\nSubtotal: ${naira(o.subtotal)}${o.packFee > 0 ? `\nTakeaway packs: ${naira(o.packFee)}` : ""}\nVAT: ${naira(o.tax)}${
       o.fulfillmentType === "DELIVERY" ? `\nDelivery: ${naira(o.deliveryFee)}` : ""
     }\nTotal paid: ${naira(o.total)}${o.trackUrl ? `\n\nTrack your order: ${o.trackUrl}` : ""}${footerText(site)}`,
   };
@@ -501,6 +504,7 @@ export function orderCancelledEmail(site: Site, o: EmailOrder, opts: { refund: R
     `<tr><td style="padding:12px 0;${n ? `border-top:1px solid ${C.border};` : ""}font-family:${BODY};font-size:15px;color:${C.text}">${k}</td><td align="right" style="padding:12px 0 12px 12px;${n ? `border-top:1px solid ${C.border};` : ""}font-family:${BODY};font-size:15px;color:${C.muted};white-space:nowrap">${v}</td></tr>`;
   const rows = [
     ...o.items.map((i) => [`${i.quantity} × ${esc(i.name)}`, naira(i.lineTotal)]),
+    ...(o.packFee > 0 ? [["Takeaway packs", naira(o.packFee)]] : []),
     ["VAT (7.5%)", naira(o.tax)],
     ...(o.fulfillmentType === "DELIVERY" ? [["Delivery", naira(o.deliveryFee)]] : []),
   ];

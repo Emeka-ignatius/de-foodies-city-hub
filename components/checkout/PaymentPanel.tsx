@@ -13,6 +13,8 @@ interface Props {
   subtotal: number;
   /** Flat delivery fee in Naira — 0 for Pickup/Dine-in */
   deliveryFee: number;
+  /** Takeaway packs (0 for dine-in) */
+  packFee?: number;
   /** Delivery chosen but the address hasn't been searched yet, so there's no fee to show */
   deliveryPending?: boolean;
   /** Tax rate — default 7.5% VAT */
@@ -28,6 +30,7 @@ const money = (n: number) => `₦${n.toLocaleString("en-NG", { maximumFractionDi
 export const PaymentPanel: React.FC<Props> = ({
   subtotal,
   deliveryFee,
+  packFee = 0,
   deliveryPending,
   taxRate = TAX_RATE_DEFAULT,
   isProcessing,
@@ -36,7 +39,7 @@ export const PaymentPanel: React.FC<Props> = ({
 }) => {
   // Same rounding as the server (to the kobo), so the total shown is exactly what Paystack charges.
   const taxes = Math.round(subtotal * taxRate * 100) / 100;
-  const total = subtotal + taxes + deliveryFee;
+  const total = subtotal + packFee + taxes + deliveryFee;
 
   return (
     <div
@@ -78,6 +81,17 @@ export const PaymentPanel: React.FC<Props> = ({
             {money(subtotal)}
           </span>
         </div>
+
+        {packFee > 0 && (
+          <div className="flex items-center justify-between">
+            <span className="text-sm" style={{ color: "var(--brand-secondary-text)" }}>
+              Takeaway packs
+            </span>
+            <span className="text-sm font-bold tabular-nums" style={{ color: "var(--brand-on-surface)" }}>
+              {money(packFee)}
+            </span>
+          </div>
+        )}
 
         <div className="flex items-center justify-between">
           <span

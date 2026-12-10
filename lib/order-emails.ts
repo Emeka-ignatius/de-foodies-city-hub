@@ -65,7 +65,7 @@ async function loadOrder(orderId: string) {
 type LoadedOrder = NonNullable<Awaited<ReturnType<typeof loadOrder>>>;
 
 function toEmailOrder(o: LoadedOrder, site: Site): EmailOrder {
-  const pay = computePayable(o.totalAmount.toString(), o.fulfillmentType, o.deliveryFee);
+  const pay = computePayable(o.totalAmount.toString(), o.fulfillmentType, o.deliveryFee, o.packFee);
   return {
     orderNumber: o.orderNumber,
     customerName: o.guestName ?? o.user?.name ?? "",
@@ -80,6 +80,7 @@ function toEmailOrder(o: LoadedOrder, site: Site): EmailOrder {
     })),
     subtotal: Number(pay.subtotal),
     tax: Number(pay.tax),
+    packFee: Number(pay.packFee),
     deliveryFee: Number(pay.deliveryFee),
     total: Number(pay.total),
     address: [o.deliveryAddress, o.deliveryArea].filter(Boolean).join(", ") || null,
