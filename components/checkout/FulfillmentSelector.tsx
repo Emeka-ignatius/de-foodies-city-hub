@@ -15,7 +15,7 @@ export interface FulfillmentData {
   type: FulfillmentType;
   // Delivery
   address?: string;
-  /** Set once the address has been searched: signed map point + Chowdeck fee */
+  /** Set once the address has been searched: signed map point, the courier picked and its fee */
   location?: LocatedAddress | null;
   aptFloor?: string;
   contactPhone?: string;

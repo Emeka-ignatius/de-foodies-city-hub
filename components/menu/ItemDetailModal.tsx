@@ -7,6 +7,7 @@
  */
 
 import React, { useState, useEffect, useCallback, useId } from "react";
+import { dishPack } from "@/constants/pricing";
 import Image from "next/image";
 import { BentoMenuItem } from "@/components/bento/BentoCard";
 import { useCart } from "@/lib/cart-store";
@@ -187,6 +188,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
       lineUnitPrice,
       quantity,
       isAvailable: true,
+      pack: dishPack({ slug: item.slug, categorySlug: item.category.slug, isCombo: item.isCombo, packFee: item.packFee }),
     });
 
     onClose();

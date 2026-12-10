@@ -89,6 +89,8 @@ export async function signUpAction(
         role: Role.CUSTOMER,
       },
     });
+    const { emailWelcome } = await import("../lib/order-emails");
+    await emailWelcome({ id: newUser.id, email: newUser.email, name: newUser.name });
 
     return {
       success: true,

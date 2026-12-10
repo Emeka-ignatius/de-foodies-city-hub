@@ -3,9 +3,9 @@ import { db } from "./db";
 import { UserFacingError } from "./action-result";
 import { announceOrder, changeOrderStatus, syncCourier } from "./order-service";
 import { refundTransaction } from "./paystack-server";
-import { sendOrderCancelledEmail } from "./mail";
+import { emailOrderCancelled } from "./order-emails";
 import { startOfBusinessDay } from "./branch-availability";
-import { AddressLookupError, bookChowdeck, courierLabel, CourierError, geocodeAddress } from "./delivery-pricing";
+import { AddressLookupError, bookChowdeck, courierLabel, CourierError, deliveryChoices, geocodeAddress } from "./delivery-pricing";
 import { businessFacts } from "./seo";
 
 const PAGE_SIZE = 25;
@@ -147,6 +147,8 @@ function toRow(o: OrderWithDetail, now: Date) {
     onMap: o.deliveryLat != null && o.deliveryLng != null,
     courierReference: o.courierReference,
     courierStatus: o.courierStatus,
+    /** "chowdeck" | "own" | null: who the customer chose at checkout */
+    deliveryCourier: o.deliveryCourier,
     tableNumber: o.tableNumber,
     assignedAgentId: o.assignedAgentId,
     assignedAgentName: o.assignedAgent?.name ?? null,
@@ -185,7 +187,42 @@ export async function locateOrderAddress(orderId: string) {
   }
   const p = found[0];
   await db.instantOrder.update({ where: { id: o.id }, data: { deliveryLat: p.lat, deliveryLng: p.lng } });
-  return { label: p.label, others: found.length - 1 };
+  return { label: p.label, others: found.length - 1, quote: await quoteFor(o.id, p, o.branchId, Number(o.totalAmount)) };
+}
+
+export interface OrderDeliveryQuote {
+  /** Where the address sits on the map (Google's wording), when we just looked it up */
+  label: string | null;
+  /** Rough road distance from the kitchen */
+  km: number | null;
+  /** What Chowdeck would charge us right now, or null if they didn't answer */
+  chowdeck: number | null;
+  /** Our rider's band for this distance, or null if it's past our rider's range */
+  own: number | null;
+  /** What the customer paid for delivery (null = the standard fee, on older orders) */
+  paid: number | null;
+  checkedAt: string;
+}
+
+async function quoteFor(orderId: string, point: { lat: number; lng: number; label?: string }, branchId: string, totalNaira: number): Promise<OrderDeliveryQuote> {
+  const o = await db.instantOrder.findUnique({ where: { id: orderId }, select: { deliveryFee: true } });
+  const { choices, km } = await deliveryChoices(point, { branchId, orderKobo: Math.round(totalNaira * 100) }).catch(() => ({ choices: [], km: null }));
+  return {
+    label: point.label ?? null,
+    km,
+    chowdeck: choices.find((c) => c.id === "chowdeck")?.feeNaira ?? null,
+    own: choices.find((c) => c.id === "own")?.feeNaira ?? null,
+    paid: o?.deliveryFee != null ? Number(o.deliveryFee) : null,
+    checkedAt: new Date().toISOString(),
+  };
+}
+
+/** Today's prices for an order already on the map: what a Chowdeck ride costs now, and our rider's band. */
+export async function quoteOrderDelivery(orderId: string): Promise<OrderDeliveryQuote> {
+  const o = await db.instantOrder.findUnique({ where: { id: orderId }, select: { id: true, fulfillmentType: true, deliveryLat: true, deliveryLng: true, branchId: true, totalAmount: true } });
+  if (!o || o.fulfillmentType !== "DELIVERY") throw new UserFacingError("This isn't a delivery order.");
+  if (o.deliveryLat == null || o.deliveryLng == null) throw new UserFacingError("Find this address on the map first.");
+  return quoteFor(o.id, { lat: o.deliveryLat, lng: o.deliveryLng }, o.branchId, Number(o.totalAmount));
 }
 
 /** Books a Chowdeck rider for a paid delivery order (once). */
@@ -211,6 +248,8 @@ export async function bookCourier(actor: Actor, orderId: string) {
       customerPhone: phone,
       customerEmail: o.guestEmail ?? o.user?.email,
       orderKobo: Math.round(Number(o.totalAmount) * 100),
+      // After a cancelled ride Chowdeck may still hold the order number, so a rebook gets a fresh reference.
+      reference: o.courierStatus === "cancelled" ? `${o.orderNumber}-R${Date.now().toString(36).slice(-4).toUpperCase()}` : undefined,
     });
   } catch (err) {
     throw new UserFacingError(err instanceof CourierError ? err.message : "Couldn't book the rider. Please try again.");
@@ -224,6 +263,21 @@ export async function bookCourier(actor: Actor, orderId: string) {
 }
 
 /** Asks Chowdeck where a booked delivery is up to, saves it, and moves the order along if the rider has. */
+/**
+ * Chowdeck's API can't cancel a ride: staff cancel it with Chowdeck support, then press this so the order is free
+ * to be sent again (with our rider, or a new Chowdeck booking).
+ */
+export async function releaseCourier(actor: Actor, orderId: string) {
+  const o = await db.instantOrder.findUnique({ where: { id: orderId }, select: { id: true, orderNumber: true, courierReference: true } });
+  if (!o?.courierReference) throw new UserFacingError("No Chowdeck rider is booked for this order.");
+  await db.instantOrder.update({
+    where: { id: o.id },
+    data: { courierReference: null, courierStatus: "cancelled", courierRiderName: null, courierRiderPhone: null, courierCheckedAt: null },
+  });
+  console.info(`[delivery] ${actor.id} cleared Chowdeck booking ${o.courierReference} on ${o.orderNumber} (cancelled with Chowdeck)`);
+  return { message: `Chowdeck booking ${o.courierReference} cleared. You can now send it with your rider or book Chowdeck again.` };
+}
+
 export async function refreshCourier(orderId: string) {
   const o = await db.instantOrder.findUnique({ where: { id: orderId }, select: { id: true, courierReference: true } });
   if (!o?.courierReference) throw new UserFacingError("No Chowdeck rider is booked for this order.");
@@ -292,8 +346,7 @@ export async function cancelOrder(actor: Actor, orderId: string, reason: string)
   const paid = order.paymentStatus === PaymentStatus.PAID;
   const refund = paid ? await tryRefund(order, actor) : { refunded: false, message: "Cancelled. The customer hadn't paid, so nothing to refund." };
 
-  const to = order.guestEmail ?? order.user?.email;
-  if (to) await sendOrderCancelledEmail(to, order.orderNumber, refund.refunded);
+  if (paid) await emailOrderCancelled(order.id, refund.refunded ? "started" : "pending");
   await announceOrder(order.orderNumber, "order.status");
   return { ...refund, paid };
 }
@@ -306,7 +359,8 @@ export async function refundLatePayment(orderNumber: string) {
   const order = await db.instantOrder.findUnique({ where: { orderNumber } });
   if (!order) return;
   await db.orderStatusHistory.create({ data: { orderId: order.id, status: "CANCELLED", note: "Payment arrived after the order was cancelled" } });
-  await tryRefund(order, null);
+  const r = await tryRefund(order, null);
+  await emailOrderCancelled(order.id, r.refunded ? "started" : "pending");
 }
 
 /** Retry a refund that failed earlier (order is cancelled but still marked paid). */
@@ -314,7 +368,9 @@ export async function retryRefund(actor: Actor, orderId: string) {
   const order = await db.instantOrder.findUnique({ where: { id: orderId } });
   if (!order) throw new UserFacingError("Order not found.");
   if (order.status !== "CANCELLED" || order.paymentStatus !== PaymentStatus.PAID) throw new UserFacingError("This order doesn't need a refund.");
-  return tryRefund(order, actor);
+  const r = await tryRefund(order, actor);
+  if (r.refunded) await emailOrderCancelled(order.id, "started"); // the customer was told it was pending
+  return r;
 }
 
 /** Active delivery agents, for the "assign to" box. */

@@ -15,6 +15,8 @@ export interface BentoMenuItem {
   isFeatured: boolean;
   isCombo: boolean;
   prepTimeMinutes?: number | null;
+  /** Pack charge set in the admin (empty = automatic, see constants/pricing.ts dishPack) */
+  packFee?: number | null;
   unit?: string | null; // e.g. "Liter" | "Piece" | "Wrap" | "Portion" | "Plate" | "Combo"
   category: {
     name: string;

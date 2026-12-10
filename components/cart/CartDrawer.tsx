@@ -7,6 +7,7 @@
  */
 
 import React from "react";
+import { packCharge } from "@/constants/pricing";
 import Image from "next/image";
 import Link from "next/link";
 import { useCart } from "@/lib/cart-store";
@@ -208,6 +209,8 @@ const CartEmpty: React.FC<{ onClose: () => void }> = ({ onClose }) => (
 // ─── Main Drawer ───────────────────────────────────────────────
 export const CartDrawer: React.FC = () => {
   const { items, isOpen, closeCart, subtotal } = useCart();
+  // Takeaway packs, as for delivery or pickup (dine-in drops them at checkout).
+  const packs = packCharge(items.map((i) => ({ pack: i.pack, quantity: i.quantity })), "DELIVERY");
 
   const availableItems = items.filter((i) => i.isAvailable);
   const unavailableItems = items.filter((i) => !i.isAvailable);
@@ -312,6 +315,16 @@ export const CartDrawer: React.FC = () => {
                     ₦{subtotal.toLocaleString()}
                   </span>
                 </div>
+                {packs > 0 && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm" style={{ color: "var(--brand-secondary-text)" }}>
+                      Takeaway packs
+                    </span>
+                    <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--brand-on-surface)" }}>
+                      ₦{packs.toLocaleString()}
+                    </span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between">
                   <span
                     className="text-sm"
@@ -338,7 +351,7 @@ export const CartDrawer: React.FC = () => {
                 <span
                   className="font-heading font-black text-xl tabular-nums"
                   style={{ color: "var(--brand-on-surface)" }}>
-                  ₦{subtotal.toLocaleString()}
+                  ₦{(subtotal + packs).toLocaleString()}
                 </span>
               </div>
 

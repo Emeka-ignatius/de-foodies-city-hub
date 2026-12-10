@@ -130,6 +130,9 @@ model MenuItem {
   isBentoCombo       Boolean            @default(false)
   isAvailable        Boolean            @default(true)
   prepTimeMinutes    Int                @default(20)
+  /// Takeaway pack charge per portion, in naira. Empty = automatic (combos/spaghetti ₦400, salad ₦200, loose items
+  /// share one ₦400 pack per order: constants/pricing.ts). 0 = needs no pack.
+  packFee            Int?
   categoryId         String
   category           Category           @relation(fields: [categoryId], references: [id])
   modifierGroups     ModifierGroup[]
@@ -220,6 +223,10 @@ model InstantOrder {
   /// Where Google placed the customer's address (used to quote and book Chowdeck)
   deliveryLat         Float?
   deliveryLng         Float?
+  /// Takeaway packs charged on this order. Null on orders from before packs were charged.
+  packFee             Decimal?             @db.Decimal(10, 2)
+  /// Who the customer chose to deliver: "chowdeck" or "own" (our rider). Null = standard fee, staff decide.
+  deliveryCourier     String?
   /// Chowdeck booking: their delivery reference and last known status
   courierReference    String?              @unique
   courierStatus       String?

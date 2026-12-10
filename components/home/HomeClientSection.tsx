@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { dishPack } from "@/constants/pricing";
 import { BentoGrid } from "@/components/bento/BentoGrid";
 import { BentoMenuItem } from "@/components/bento/BentoCard";
 import { ItemDetailModal } from "@/components/menu/ItemDetailModal";
@@ -47,6 +48,7 @@ export const HomeClientSection: React.FC<HomeClientSectionProps> = ({
       lineUnitPrice: price,
       quantity: 1,
       isAvailable: true,
+      pack: dishPack({ slug: item.slug, categorySlug: item.category.slug, isCombo: item.isCombo, packFee: item.packFee }),
     });
     setAdded((a) => ({ n: (a?.n ?? 0) + 1, title: item.title }));
     if (toastTimer.current) clearTimeout(toastTimer.current);

@@ -22,23 +22,32 @@ export function calculateOrderTotal(items: LineItemPriceInput[]): string {
   return sum.toFixed(2);
 }
 
-import { DELIVERY_FEE_NAIRA, TAX_RATE } from "../constants/pricing";
+import { DELIVERY_FEE_NAIRA, TAX_RATE, TAKEAWAY_PACK_NAIRA, SALAD_PACK_NAIRA, dishPack, packCharge } from "../constants/pricing";
 
-export { DELIVERY_FEE_NAIRA, TAX_RATE };
+export { DELIVERY_FEE_NAIRA, TAX_RATE, TAKEAWAY_PACK_NAIRA, SALAD_PACK_NAIRA, dishPack, packCharge };
 
 /**
- * Authoritative amount the customer pays: items subtotal + delivery fee + tax on the subtotal.
+ * Authoritative amount the customer pays: items subtotal + takeaway packs + delivery fee + tax on the subtotal.
  * Used to build the Paystack charge and to validate the amount Paystack reports as paid.
  * `deliveryFee` is the fee saved on the order; when it's missing (older orders) the standard fee applies.
+ * `packFee` is the pack charge saved on the order (none on orders from before packs were charged).
+ * VAT is on the food only, like delivery.
  */
-export function computePayable(subtotal: string, fulfillmentType: string, savedDeliveryFee?: { toString(): string } | number | null) {
+export function computePayable(
+  subtotal: string,
+  fulfillmentType: string,
+  savedDeliveryFee?: { toString(): string } | number | null,
+  savedPackFee?: { toString(): string } | number | null
+) {
   const sub = new Prisma.Decimal(subtotal);
   const fee = fulfillmentType !== "DELIVERY" ? 0 : savedDeliveryFee != null ? savedDeliveryFee.toString() : DELIVERY_FEE_NAIRA;
   const deliveryFee = new Prisma.Decimal(fee);
+  const packFee = new Prisma.Decimal(savedPackFee != null ? savedPackFee.toString() : 0);
   const tax = sub.mul(TAX_RATE).toDecimalPlaces(2);
-  const total = sub.add(deliveryFee).add(tax);
+  const total = sub.add(packFee).add(deliveryFee).add(tax);
   return {
     subtotal: sub.toFixed(2),
+    packFee: packFee.toFixed(2),
     deliveryFee: deliveryFee.toFixed(2),
     tax: tax.toFixed(2),
     total: total.toFixed(2),

@@ -116,6 +116,13 @@ export const ItemizedReceipt: React.FC<ItemizedReceiptProps> = ({
           </span>
         </div>
 
+        {!!snapshot.packFee && (
+          <div className="flex items-center justify-between text-sm sm:text-base text-[var(--brand-on-surface-muted)]">
+            <span>Takeaway packs</span>
+            <span className="tabular-nums font-semibold text-white">{formatPrice(snapshot.packFee)}</span>
+          </div>
+        )}
+
         <div className="flex items-center justify-between text-sm sm:text-base text-[var(--brand-on-surface-muted)]">
           <span>Delivery</span>
           <span className="tabular-nums font-semibold text-white">

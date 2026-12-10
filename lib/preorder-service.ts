@@ -1,4 +1,5 @@
 import { FulfillmentStatus, PaymentStatus, Prisma } from "@prisma/client";
+import { dishPack } from "./pricing";
 import { db } from "./db";
 import { isOrderable } from "./branch-availability";
 import { createOrderOrThrow } from "./create-order";
@@ -18,6 +19,8 @@ export interface PreorderDish {
   title: string;
   description: string;
   price: number;
+  /** Takeaway pack per portion; null = loose (shares the order's one pack). See constants/pricing.ts dishPack. */
+  pack: number | null;
   imageUrl: string | null;
   category: string;
   groups: {
@@ -54,6 +57,7 @@ export async function getPreorderMenu(): Promise<PreorderDish[]> {
         description: r.description ?? "",
         price: Number((r.branchAvailability?.[0]?.branchPriceOverride ?? r.basePrice).toString()),
         imageUrl: r.imageUrl,
+        pack: dishPack({ slug: r.slug, categorySlug: r.category.slug, isCombo: r.isBentoCombo, packFee: r.packFee }),
         category: r.category.title,
         groups: r.modifierGroups
           .map((g) => ({
@@ -226,6 +230,7 @@ export async function createPreorder(input: PreorderInput) {
         fulfillmentType: "DELIVERY",
         deliveryAddress: data.address,
         deliveryLocation: data.deliveryLocation,
+        deliveryCourier: data.deliveryCourier,
         guestName: data.name,
         guestPhone: whatsapp,
         guestEmail: receiptEmail(whatsapp, data.email),
@@ -261,6 +266,8 @@ export async function createPreorder(input: PreorderInput) {
     orderNumber: created.orderNumber,
     totalKobo: created.payable.totalKobo,
     deliveryFee: Number(created.payable.deliveryFee),
+    packFee: Number(created.payable.packFee),
+    deliveryCourier: created.deliveryCourier,
     email: receiptEmail(whatsapp, data.email),
     whatsapp,
   };

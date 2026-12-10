@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { dishPack } from "@/constants/pricing";
 import { toast } from "sonner";
 import { useCart } from "@/lib/cart-store";
 import { ItemDetailModal } from "@/components/menu/ItemDetailModal";
@@ -25,6 +26,7 @@ export function DishOrderButton({ item, label }: { item: BentoMenuItem; label: s
       lineUnitPrice: price,
       quantity: 1,
       isAvailable: true,
+      pack: dishPack({ slug: item.slug, categorySlug: item.category.slug, isCombo: item.isCombo, packFee: item.packFee }),
     });
     toast.success(`${item.title} added to your cart`, { action: { label: "View cart", onClick: openCart } });
   };

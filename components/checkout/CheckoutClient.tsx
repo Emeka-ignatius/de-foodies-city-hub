@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useCallback, useEffect } from "react";
+import { packCharge } from "@/constants/pricing";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -70,9 +71,11 @@ export const CheckoutClient: React.FC<{
   const unavailableItems = items.filter((i) => !i.isAvailable);
   const hasUnavailable = unavailableItems.length > 0;
 
-  // Delivery is priced by Chowdeck for the searched address (the server quotes it again when the order is made).
+  // Delivery is priced for the searched address and the courier picked (the server quotes it again when the order is made).
   const deliveryPending = fulfillment.type === "DELIVERY" && !fulfillment.location;
   const deliveryFee = fulfillment.type === "DELIVERY" ? (fulfillment.location?.feeNaira ?? 0) : 0;
+  // Takeaway packs (none for dine-in). The server works this out again from the live menu.
+  const packFee = packCharge(items.map((i) => ({ pack: i.pack, quantity: i.quantity })), fulfillment.type);
 
   // Validate fields based on fulfillment type. Returns what's missing, in the order the fields appear.
   const validate = useCallback((): Partial<Record<keyof FulfillmentData, string>> => {
@@ -150,6 +153,7 @@ export const CheckoutClient: React.FC<{
         fulfillmentType: fulfillment.type,
         deliveryAddress: [fulfillment.address?.trim(), fulfillment.aptFloor?.trim()].filter(Boolean).join(", ") || undefined,
         deliveryLocation: fulfillment.type === "DELIVERY" ? fulfillment.location?.token : undefined,
+        deliveryCourier: fulfillment.type === "DELIVERY" ? (fulfillment.location?.courier ?? undefined) : undefined,
         tableId: fulfillment.type === "DINE_IN" ? fulfillment.tableId || undefined : undefined,
         guestEmail: userEmail || "customer@defoodiescityhub.com",
         guestPhone: fulfillment.contactPhone || undefined,
@@ -508,6 +512,7 @@ export const CheckoutClient: React.FC<{
           <PaymentPanel
             subtotal={subtotal}
             deliveryFee={deliveryFee}
+            packFee={packFee}
             deliveryPending={deliveryPending}
             isProcessing={isProcessing}
             disabled={items.length === 0}

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCart } from "@/lib/cart-store";
 import { naira } from "@/lib/whatsapp";
-import { TAX_RATE } from "@/constants/pricing";
+import { TAX_RATE, packCharge } from "@/constants/pricing";
 import { TicketPeek, type PrintedLine } from "@/components/preorder/TicketPeek";
 import { useTicketDrawer } from "@/components/preorder/useTicketDrawer";
 
@@ -59,7 +59,9 @@ export function MobileTicket() {
   if (pathname === "/checkout" || (itemCount === 0 && !open)) return null;
 
   const tax = Math.round(subtotal * TAX_RATE * 100) / 100;
-  const total = subtotal + tax;
+  // Takeaway packs, as for delivery or pickup (dine-in drops them at checkout).
+  const packs = packCharge(items.map((i) => ({ pack: i.pack, quantity: i.quantity })), "DELIVERY");
+  const total = subtotal + packs + tax;
   const unavailable = items.filter((i) => !i.isAvailable);
 
   return (
@@ -142,6 +144,12 @@ export function MobileTicket() {
                   <dt>Food</dt>
                   <dd className="tabular-nums">{naira(subtotal)}</dd>
                 </div>
+                {packs > 0 && (
+                  <div className="flex justify-between">
+                    <dt>Takeaway packs</dt>
+                    <dd className="tabular-nums">{naira(packs)}</dd>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <dt>VAT 7.5%</dt>
                   <dd className="tabular-nums">{naira(tax)}</dd>

@@ -12,7 +12,7 @@ const { mockDb, mockRefund, mockMail, mockChange } = vi.hoisted(() => ({
 }));
 vi.mock("../../lib/db", () => ({ db: mockDb }));
 vi.mock("../../lib/paystack-server", () => ({ refundTransaction: mockRefund }));
-vi.mock("../../lib/mail", () => ({ sendOrderCancelledEmail: mockMail }));
+vi.mock("../../lib/order-emails", () => ({ emailOrderCancelled: mockMail }));
 vi.mock("../../lib/order-service", () => ({ announceOrder: vi.fn(), changeOrderStatus: mockChange }));
 
 import { adminSetStatus, cancelOrder, isRunningLong, listAdminOrders, refundLatePayment, retryRefund } from "../../lib/admin-orders-service";
@@ -57,7 +57,7 @@ describe("cancelling an order", () => {
     expect(mockDb.instantOrder.updateMany).toHaveBeenCalledWith({ where: { id: "o1", status: "PREPARING" }, data: { status: "CANCELLED" } });
     expect(mockRefund).toHaveBeenCalledWith("ref_1", expect.stringContaining("DF-1"));
     expect(mockDb.instantOrder.update).toHaveBeenCalledWith({ where: { id: "o1" }, data: { paymentStatus: "REFUNDED" } });
-    expect(mockMail).toHaveBeenCalledWith("c@x.com", "DF-1", true);
+    expect(mockMail).toHaveBeenCalledWith("o1", "started");
     expect(r).toMatchObject({ paid: true, refunded: true });
   });
 
@@ -69,6 +69,7 @@ describe("cancelling an order", () => {
     expect(r.message).toContain("Insufficient balance");
     expect(mockDb.instantOrder.update).not.toHaveBeenCalled(); // still PAID, so it shows under "Needs refund"
     expect(mockDb.orderStatusHistory.create.mock.calls.at(-1)![0].data.note).toContain("REFUND NEEDED");
+    expect(mockMail).toHaveBeenCalledWith("o1", "pending"); // the customer is told the refund is being handled
   });
 
   it("an unpaid order is just cancelled: no refund attempt", async () => {
@@ -76,6 +77,7 @@ describe("cancelling an order", () => {
     const r = await cancelOrder(admin, "o1", "Customer asked");
     expect(mockRefund).not.toHaveBeenCalled();
     expect(r.paid).toBe(false);
+    expect(mockMail).not.toHaveBeenCalled(); // they never paid, so no "cancelled" email
   });
 
   it("won't cancel a delivered or already-cancelled order", async () => {

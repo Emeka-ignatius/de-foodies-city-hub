@@ -5,6 +5,7 @@ import { canRoleTransitionStatus } from "./auth-guard";
 import { publishOrderEvent } from "./order-events";
 import { startOfBusinessDay } from "./branch-availability";
 import { chowdeckStatus, courierLabel, courierStepFor, knownPickupPoint, rideMinutes } from "./delivery-pricing";
+import { emailOrderConfirmed, emailOrderStatus } from "./order-emails";
 
 async function emit(orderNumber: string, type: "order.paid" | "order.status" | "order.issue") {
   const o = await db.instantOrder.findUnique({
@@ -40,12 +41,12 @@ export async function markOrderPaid(opts: {
 }) {
   const order = await db.instantOrder.findUnique({
     where: { orderNumber: opts.orderNumber },
-    select: { totalAmount: true, fulfillmentType: true, deliveryFee: true, isPreorder: true, preorderHold: true },
+    select: { id: true, totalAmount: true, fulfillmentType: true, deliveryFee: true, packFee: true, isPreorder: true, preorderHold: true },
   });
   if (!order) throw new Error(`Order ${opts.orderNumber} not found`);
 
   if (opts.paidKobo !== undefined) {
-    const expected = computePayable(order.totalAmount.toString(), order.fulfillmentType, order.deliveryFee).totalKobo;
+    const expected = computePayable(order.totalAmount.toString(), order.fulfillmentType, order.deliveryFee, order.packFee).totalKobo;
     if (opts.paidKobo !== expected) {
       throw new Error("Paid amount does not match order total");
     }
@@ -80,6 +81,7 @@ export async function markOrderPaid(opts: {
       await afterPreorderPaid(opts.orderNumber);
     }
     if (!order.preorderHold) await emit(opts.orderNumber, "order.paid");
+    await emailOrderConfirmed(order.id); // first paid order gets the "first order" version
   }
 
   if (processed === 0) {
@@ -130,6 +132,7 @@ export async function changeOrderStatus(opts: {
     data: { orderId: order.id, status: opts.to, changedByUserId: opts.userId, note: opts.note },
   });
   await emit(order.orderNumber, "order.status");
+  await emailOrderStatus(order.id, opts.to);
   return { orderNumber: order.orderNumber, status: opts.to };
 }
 
@@ -216,6 +219,7 @@ export async function syncCourier(orderId: string, opts: { force?: boolean } = {
     if (res.count > 0) {
       await db.orderStatusHistory.create({ data: { orderId: o.id, status: to, note: `Chowdeck: ${courierLabel(news.status)}` } });
       await emit(o.orderNumber, "order.status");
+      await emailOrderStatus(o.id, to);
     }
   }
   return db.instantOrder.findUnique({ where: { id: o.id } });
@@ -242,7 +246,7 @@ export async function getTrackingSnapshot(orderNumber: string, viewer: { id: str
   const step = STATUS_TO_STEP[o.status];
   const kitchenLeft = step === "confirmed" || step === "preparing" ? PREP_MINUTES : 0;
 
-  let pay = computePayable(o.totalAmount.toString(), o.fulfillmentType, o.deliveryFee);
+  let pay = computePayable(o.totalAmount.toString(), o.fulfillmentType, o.deliveryFee, o.packFee);
   if (o.subscriptionCycleId) {
     // Meal-prep deliveries are priced from the subscription's frozen prices: no menu tax on top.
     const cycle = await db.subscriptionCycle.findUnique({
@@ -251,7 +255,7 @@ export async function getTrackingSnapshot(orderNumber: string, viewer: { id: str
     });
     const fee = Number(cycle?.subscription.deliveryFeeSnapshot ?? 0);
     const total = Number(o.totalAmount);
-    pay = { subtotal: (total - fee).toFixed(2), deliveryFee: fee.toFixed(2), tax: "0.00", total: total.toFixed(2), totalKobo: Math.round(total * 100) };
+    pay = { subtotal: (total - fee).toFixed(2), packFee: "0.00", deliveryFee: fee.toFixed(2), tax: "0.00", total: total.toFixed(2), totalKobo: Math.round(total * 100) };
   }
 
   return {
@@ -295,6 +299,7 @@ export async function getTrackingSnapshot(orderNumber: string, viewer: { id: str
     }),
     subtotal: Number(pay.subtotal),
     deliveryFee: Number(pay.deliveryFee),
+    packFee: Number(pay.packFee),
     taxAndFees: Number(pay.tax),
     total: Number(pay.total),
   };

@@ -289,26 +289,112 @@ export async function quoteChowdeck(to: { lat: number; lng: number }, opts: { br
   return { feeId: d.id, feeNaira: koboToNaira(d.total_amount) };
 }
 
+// ───────────────────────────── our own rider ─────────────────────────────
+
+/** Who takes the food: Chowdeck (booked through their API) or our own rider (we send them ourselves). */
+export type CourierId = "chowdeck" | "own";
+export const COURIER_IDS = ["chowdeck", "own"] as const;
+
+export interface RiderBand {
+  /** Up to this many road kilometres (Infinity for "and beyond") */
+  maxKm: number;
+  feeNaira: number;
+}
+
+/** Default bands for our own rider. Override with OWN_RIDER_BANDS, e.g. "5:2000,10:3500,20:4500,*:5500". */
+export const DEFAULT_RIDER_BANDS = "5:2000,10:3500,20:4500,*:5500";
+
+/**
+ * Reads OWN_RIDER_BANDS: "km:fee" pairs, smallest first, "*" for everything further. Leave the "*" band out to not
+ * offer our rider past the last distance. "off" switches our rider off entirely; unset or empty uses the defaults.
+ */
+export function parseRiderBands(raw: string | undefined = process.env.OWN_RIDER_BANDS): RiderBand[] {
+  const text = raw?.trim() || DEFAULT_RIDER_BANDS;
+  if (/^(off|none|0|false)$/i.test(text)) return [];
+  const bands: RiderBand[] = [];
+  for (const part of text.split(",")) {
+    const [km, fee] = part.split(":").map((x) => x.trim());
+    const maxKm = km === "*" ? Infinity : Number(km);
+    const feeNaira = Number(fee);
+    if (!(maxKm > 0) || !Number.isInteger(feeNaira) || feeNaira <= 0) {
+      console.error(`[delivery] Ignoring OWN_RIDER_BANDS: "${part}" isn't "km:fee". Using the defaults.`);
+      return parseRiderBands(DEFAULT_RIDER_BANDS);
+    }
+    bands.push({ maxKm, feeNaira });
+  }
+  return bands.sort((a, b) => a.maxKm - b.maxKm);
+}
+
+/** Our rider's price for this road distance, or null when it's further than our rider goes. */
+export function ownRiderFee(km: number, bands: RiderBand[] = parseRiderBands()): number | null {
+  return bands.find((b) => km <= b.maxKm)?.feeNaira ?? null;
+}
+
+/** Straight-line kilometres between two map points. */
+export function straightKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  const R = 6371;
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/** Lagos roads wind: a rider covers roughly 1.4× the straight line. Rounded to 0.1 km. */
+export function roadKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
+  return Math.round(straightKm(a, b) * 1.4 * 10) / 10;
+}
+
+export interface CourierChoice {
+  id: CourierId;
+  feeNaira: number;
+  /** Shown to the customer, e.g. "Chowdeck" / "De-Foodies rider" */
+  label: string;
+}
+
+export const COURIER_NAMES: Record<CourierId, string> = { chowdeck: "Chowdeck", own: "De-Foodies rider" };
+
+/**
+ * Every way we can deliver to this point, cheapest first. Chowdeck is asked live (free); our rider's price comes
+ * from the distance bands. Either can be missing: Chowdeck down, or the address is past our rider's last band.
+ */
+export async function deliveryChoices(point: { lat: number; lng: number }, opts: { branchId?: string; orderKobo?: number } = {}): Promise<{ choices: CourierChoice[]; km: number | null }> {
+  const from = await pickupPoint(opts.branchId);
+  const km = from ? roadKm(from, point) : null;
+  const choices: CourierChoice[] = [];
+  const [chow] = await Promise.allSettled([isLiveDeliveryPricing() ? quoteChowdeck(point, opts) : Promise.reject(new Error("off"))]);
+  if (chow.status === "fulfilled") choices.push({ id: "chowdeck", feeNaira: chow.value.feeNaira, label: COURIER_NAMES.chowdeck });
+  const own = km != null ? ownRiderFee(km) : null;
+  if (own != null) choices.push({ id: "own", feeNaira: own, label: COURIER_NAMES.own });
+  return { choices: choices.sort((a, b) => a.feeNaira - b.feeNaira), km };
+}
+
 export interface PricedDelivery {
   feeNaira: number;
   point: DeliveryPoint | null;
-  /** "chowdeck": priced for this address. "flat": the standard fee (no location, or Chowdeck didn't answer). */
-  source: "chowdeck" | "flat";
+  /** Who will deliver: Chowdeck or our own rider. Null when the standard fee applies (no location, nobody priced it). */
+  courier: CourierId | null;
+  /** "chowdeck"/"own": priced for this address. "flat": the standard fee. */
+  source: CourierId | "flat";
 }
 
 /**
- * The fee an order is charged. Never throws: if there's no usable location or Chowdeck is down, the customer can
- * still order at the standard flat fee and we book the rider by hand.
+ * The fee an order is charged, with the courier the customer picked. Never throws: if the pick isn't available any
+ * more (Chowdeck down, address past our rider's range) the other courier is used, and failing both, the standard
+ * flat fee, so nobody is stopped from ordering.
  */
-export async function priceDelivery(token: string | undefined | null, opts: { branchId?: string; orderKobo?: number } = {}): Promise<PricedDelivery> {
+export async function priceDelivery(
+  token: string | undefined | null,
+  opts: { branchId?: string; orderKobo?: number; courier?: CourierId | null } = {}
+): Promise<PricedDelivery> {
   const loc = verifyLocation(token);
   const point = loc && loc !== "flat" ? loc : null;
-  if (!point || !isLiveDeliveryPricing()) return { feeNaira: DELIVERY_FEE_NAIRA, point, source: "flat" };
+  const flat: PricedDelivery = { feeNaira: DELIVERY_FEE_NAIRA, point, courier: null, source: "flat" };
+  if (!point || !isLiveDeliveryPricing()) return flat;
   try {
-    const q = await quoteChowdeck(point, opts);
-    return { feeNaira: q.feeNaira, point, source: "chowdeck" };
+    const { choices } = await deliveryChoices(point, opts);
+    const pick = choices.find((c) => c.id === opts.courier) ?? choices.find((c) => c.id === "chowdeck") ?? choices[0];
+    return pick ? { feeNaira: pick.feeNaira, point, courier: pick.id, source: pick.id } : flat;
   } catch {
-    return { feeNaira: DELIVERY_FEE_NAIRA, point, source: "flat" };
+    return flat;
   }
 }
 
@@ -324,6 +410,8 @@ export async function bookChowdeck(o: {
   customerEmail?: string | null;
   orderKobo: number;
   note?: string | null;
+  /** Our reference for Chowdeck. Defaults to the order number; a rebook after a cancelled ride needs a new one. */
+  reference?: string;
 }): Promise<{ reference: string; status: string; priceNaira: number }> {
   const from = await pickupPoint(o.branchId);
   const quote = await quoteChowdeck({ lat: o.lat, lng: o.lng }, { branchId: o.branchId, orderKobo: o.orderKobo });
@@ -339,7 +427,7 @@ export async function bookChowdeck(o: {
     fee_id: quote.feeId,
     item_type: "food",
     user_action: "sending",
-    reference: o.orderNumber,
+    reference: o.reference ?? o.orderNumber,
     estimated_order_amount: o.orderKobo,
   });
   return { reference: d.reference, status: d.status, priceNaira: d.delivery_price ? koboToNaira(d.delivery_price) : quote.feeNaira };
@@ -394,9 +482,5 @@ export function knownPickupPoint(branch: { latitude: number | null; longitude: n
  * straight line, ~18 km/h average, plus 5 minutes for pickup and parking. An estimate, shown as one.
  */
 export function rideMinutes(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
-  const R = 6371;
-  const rad = (d: number) => (d * Math.PI) / 180;
-  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
-  const km = 2 * R * Math.asin(Math.sqrt(h));
-  return Math.max(10, Math.round(((km * 1.4) / 18) * 60 + 5));
+  return Math.max(10, Math.round(((straightKm(a, b) * 1.4) / 18) * 60 + 5));
 }

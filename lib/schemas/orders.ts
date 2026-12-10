@@ -18,6 +18,8 @@ export const CreateOrderSchema = z.object({
   deliveryAddress: z.string().optional(),
   /** Delivery: the signed map point from the address search (lib/delivery-pricing.ts). Prices the delivery. */
   deliveryLocation: z.string().max(2000).optional(),
+  /** Delivery: who the customer picked to deliver. Re-priced on the server; never trusted for the fee. */
+  deliveryCourier: z.enum(["chowdeck", "own"]).optional(),
   /** Dine-in: the DiningTable the customer picked (the label is read from the table, never from the client) */
   tableId: z.string().optional(),
   guestName: z.string().optional(),

@@ -16,6 +16,7 @@ import { CategoryBar, categoryId } from "./CategoryBar";
 import { SoupRequest } from "./SoupRequest";
 import { AddressSearch, type LocatedAddress } from "@/components/delivery/AddressSearch";
 import { useTicketDrawer } from "./useTicketDrawer";
+import { packCharge } from "@/constants/pricing";
 import { openPaystackModal } from "@/lib/paystack";
 import {
   confirmPreorderPaymentAction,
@@ -140,11 +141,12 @@ export function PreorderExperience(props: Props) {
     lines: Line[];
     sub: number;
     tax: number;
+    packs: number;
     delivery: number;
     total: number;
   } | null>(null);
   const [tried, setTried] = useState(false);
-  /** Set once the address has been searched: its signed map point and the Chowdeck fee for it */
+  /** Set once the address has been searched: its signed map point, the courier picked and its fee */
   const [located, setLocated] = useState<LocatedAddress | null>(null);
   const lastSaved = useRef("");
   const [lastPrinted, setLastPrinted] = useState<PrintedLine | null>(null);
@@ -196,11 +198,13 @@ export function PreorderExperience(props: Props) {
 
   const sub = lines.reduce((n, l) => n + l.unit * l.qty, 0);
   const tax = Math.round(sub * taxRate * 100) / 100;
-  // Priced by Chowdeck for this address once it's been searched; nothing is added until then.
+  // Priced for this address (Chowdeck or our rider) once it's been searched; nothing is added until then.
   const delivery = lines.length && located ? located.feeNaira : 0;
-  const total = sub + tax + delivery;
+  // Takeaway packs: meals have their own, loose items share one (the server works it out again).
+  const packs = packCharge(lines.map((l) => ({ pack: menu.find((d) => d.id === l.dishId)?.pack ?? null, quantity: l.qty })), "DELIVERY");
+  const total = sub + tax + packs + delivery;
   // Once paid, the ticket shows a frozen copy, so tapping "Add" on the menu can't change a paid ticket.
-  const view = paid ?? { lines, sub, tax, delivery, total };
+  const view = paid ?? { lines, sub, tax, packs, delivery, total };
   const shownTotal = useCountUp(view.total);
   const count = lines.reduce((n, l) => n + l.qty, 0);
 
@@ -284,6 +288,7 @@ export function PreorderExperience(props: Props) {
       address: address.trim(),
       area: area || undefined,
       deliveryLocation: located?.token,
+      deliveryCourier: located?.courier ?? undefined,
       email: email.trim() || undefined,
       items: toItems(lines),
     }).catch(() => null);
@@ -301,8 +306,11 @@ export function PreorderExperience(props: Props) {
     const o = created.data;
     // The fee is quoted again when the order is made; charge (and show) exactly what the server worked out.
     const chargedDelivery = o.deliveryFee;
-    const chargedTotal = sub + tax + chargedDelivery;
-    if (located && chargedDelivery !== located.feeNaira) setLocated({ ...located, feeNaira: chargedDelivery });
+    const chargedPacks = o.packFee;
+    const chargedTotal = sub + tax + chargedPacks + chargedDelivery;
+    if (located && (chargedDelivery !== located.feeNaira || o.deliveryCourier !== located.courier)) {
+      setLocated({ ...located, feeNaira: chargedDelivery, courier: o.deliveryCourier });
+    }
     let settled = false; // Paystack can fire "close" after "success"; a paid ticket must never look cancelled
     try {
       await openPaystackModal({
@@ -316,7 +324,7 @@ export function PreorderExperience(props: Props) {
           try {
             const r = await confirmPreorderPaymentAction(reference);
             if (r.success) {
-              setPaid({ lines, sub, tax, delivery: chargedDelivery, total: chargedTotal });
+              setPaid({ lines, sub, tax, packs: chargedPacks, delivery: chargedDelivery, total: chargedTotal });
               setLines([]);
               setReceipt(r.receipt);
               setPhase("done");
@@ -724,6 +732,7 @@ export function PreorderExperience(props: Props) {
                   <Perf />
                   <dl className="space-y-1 text-sm">
                     <Row label="Food" value={naira(view.sub)} />
+                    {view.packs > 0 && <Row label="Takeaway packs" value={naira(view.packs)} />}
                     <Row label="VAT 7.5%" value={naira(view.tax)} />
                     <Row label="Delivery" value={paid || located ? naira(view.delivery) : "Search address"} />
                     <div className="flex items-baseline justify-between pt-2 text-lg font-black">
