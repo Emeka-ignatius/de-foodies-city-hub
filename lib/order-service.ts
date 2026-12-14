@@ -7,6 +7,7 @@ import { startOfBusinessDay } from "./branch-availability";
 import { chowdeckStatus, courierLabel, courierStepFor, knownPickupPoint, rideMinutes } from "./delivery-pricing";
 import { emailOrderConfirmed, emailOrderStatus } from "./order-emails";
 import { verifyGuestTrackingToken } from "./guest-access";
+import { prepWindowLeft, prepWindowText } from "./prep-time";
 
 async function emit(orderNumber: string, type: "order.paid" | "order.status" | "order.issue") {
   const o = await db.instantOrder.findUnique({
@@ -247,9 +248,10 @@ export async function getTrackingSnapshot(orderNumber: string, viewer: { id: str
   const kitchen = o.fulfillmentType === "DELIVERY" ? knownPickupPoint(o.branch) : null;
   const customer = o.deliveryLat != null && o.deliveryLng != null ? { lat: o.deliveryLat, lng: o.deliveryLng } : null;
   const ride = kitchen && customer ? rideMinutes(kitchen, customer) : null;
-  const PREP_MINUTES = 15;
+  // Food is cooked after the order, so the promise is 45–60 mins from when it was placed (lib/prep-time.ts).
+  const left = prepWindowLeft((Date.now() - o.createdAt.getTime()) / 60000);
   const step = STATUS_TO_STEP[o.status];
-  const kitchenLeft = step === "confirmed" || step === "preparing" ? PREP_MINUTES : 0;
+  const inKitchen = step === "confirmed" || step === "preparing";
 
   let pay = computePayable(o.totalAmount.toString(), o.fulfillmentType, o.deliveryFee, o.packFee);
   if (o.subscriptionCycleId) {
@@ -276,9 +278,12 @@ export async function getTrackingSnapshot(orderNumber: string, viewer: { id: str
     },
     status: STATUS_TO_STEP[o.status],
     awaitingPayment: o.status === FulfillmentStatus.AWAITING_PAYMENT,
-    estimatedMinutesRemaining: PREP_MINUTES,
-    /** Kitchen still to finish + the ride; null when we don't know both points */
-    etaMinutes: o.fulfillmentType === "DELIVERY" && ride != null ? kitchenLeft + ride : null,
+    estimatedMinutesRemaining: left.max,
+    /** What is left of the 45–60 mins, e.g. "45–60 mins", "12–27 mins", "almost ready" */
+    readyText: prepWindowText((Date.now() - o.createdAt.getTime()) / 60000),
+    /** Kitchen still to finish + the ride, as a range; null when we don't know both points */
+    etaMinutes: o.fulfillmentType === "DELIVERY" && ride != null ? (inKitchen ? left.min : 0) + ride : null,
+    etaMaxMinutes: o.fulfillmentType === "DELIVERY" && ride != null ? (inKitchen ? left.max + ride : ride + 10) : null,
     map: o.fulfillmentType === "DELIVERY" ? { kitchen, customer } : null,
     courier: o.courierReference
       ? { label: courierLabel(o.courierStatus), riderName: o.courierRiderName, riderPhone: o.courierRiderPhone }

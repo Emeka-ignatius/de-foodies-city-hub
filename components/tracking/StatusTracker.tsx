@@ -13,8 +13,12 @@ export interface StatusTrackerProps {
   delayMessage?: string;
   cancellationReason?: string;
   justUpdated?: boolean;
-  /** Delivery: kitchen time left + estimated ride, in minutes */
+  /** What is left of the 45–60 mins, e.g. "12–27 mins" or "almost ready" */
+  readyText?: string;
+  /** Delivery: kitchen time left + estimated ride, in minutes (early end) */
   etaMinutes?: number | null;
+  /** Late end of the same estimate */
+  etaMaxMinutes?: number | null;
   map?: { kitchen: { lat: number; lng: number } | null; customer: { lat: number; lng: number } | null } | null;
   courier?: { label: string | null; riderName: string | null; riderPhone: string | null } | null;
 }
@@ -35,7 +39,9 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
   delayMessage,
   cancellationReason,
   justUpdated = false,
+  readyText,
   etaMinutes = null,
+  etaMaxMinutes = null,
   map = null,
   courier = null,
 }) => {
@@ -226,7 +232,7 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
   }, [kitchenLat, kitchenLng, homeLat, homeLng]);
 
   const kitchenStage = currentStatus === "confirmed" || currentStatus === "preparing";
-  const etaText = etaMinutes != null ? `ETA ~${etaMinutes}–${etaMinutes + 10} min` : null;
+  const etaText = etaMinutes != null ? `ETA ~${etaMinutes}–${Math.max(etaMaxMinutes ?? 0, etaMinutes + 5)} min` : null;
 
   return (
     <div
@@ -387,7 +393,9 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
                 {isDelayed && delayMessage
                   ? delayMessage
                   : kitchenStage
-                    ? `READY IN ~${estimatedMinutesRemaining} MINS`
+                    ? readyText
+                      ? readyText === "almost ready" ? "ALMOST READY" : `READY IN ${readyText.toUpperCase()}`
+                      : `READY IN ~${estimatedMinutesRemaining} MINS`
                     : currentStatus === "delivered"
                       ? "DELIVERED"
                       : fulfillmentType === "delivery"

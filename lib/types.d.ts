@@ -108,8 +108,12 @@ export interface ITrackingOrderSnapshot {
   };
   status: TrackingStatusStep;
   estimatedMinutesRemaining: number;
-  /** Delivery: kitchen time left + the estimated ride, in minutes; null when the points aren't known */
+  /** What is left of the 45–60 mins, e.g. "45–60 mins", "12–27 mins", "almost ready" */
+  readyText?: string;
+  /** Delivery: kitchen time left + the estimated ride, in minutes (the early end); null when the points aren't known */
   etaMinutes?: number | null;
+  /** The late end of the same estimate */
+  etaMaxMinutes?: number | null;
   /** Delivery: the kitchen and the customer's real map points (either may be null) */
   map?: { kitchen: { lat: number; lng: number } | null; customer: { lat: number; lng: number } | null } | null;
   /** Set once a Chowdeck rider is booked */

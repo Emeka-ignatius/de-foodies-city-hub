@@ -9,6 +9,7 @@
 import React from "react";
 import { cartTotals } from "@/lib/cart-totals";
 import { CartDelivery } from "@/components/cart/CartDelivery";
+import { PrepTimeNote } from "@/components/PrepTimeNote";
 import Image from "next/image";
 import Link from "next/link";
 import { useCart } from "@/lib/cart-store";
@@ -368,6 +369,8 @@ export const CartDrawer: React.FC = () => {
                   ₦{total.toLocaleString("en-NG", { maximumFractionDigits: 2 })}
                 </span>
               </div>
+
+              <PrepTimeNote className="mb-4" />
 
               {/* Sold-out warning */}
               {hasUnavailable && (
