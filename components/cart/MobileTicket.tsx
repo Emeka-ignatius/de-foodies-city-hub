@@ -8,6 +8,7 @@ import { naira } from "@/lib/whatsapp";
 import { cartTotals } from "@/lib/cart-totals";
 import { cartBarHidden } from "@/lib/cart-bar";
 import { CartDelivery } from "@/components/cart/CartDelivery";
+import { PrepTimeNote } from "@/components/PrepTimeNote";
 import { TicketPeek, type PrintedLine } from "@/components/preorder/TicketPeek";
 import { useTicketDrawer } from "@/components/preorder/useTicketDrawer";
 
@@ -170,6 +171,7 @@ export function MobileTicket() {
                   <dd className="tabular-nums">{naira(total)}</dd>
                 </div>
               </dl>
+              <PrepTimeNote variant="paper" className="mt-2" />
               {deliveryPending && (
                 <p className="mt-1 text-[11px]" style={{ color: INK_SOFT }}>
                   Add your address above to see the delivery fee. No account needed.

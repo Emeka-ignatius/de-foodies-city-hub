@@ -5,6 +5,7 @@ import { computePayable } from "./pricing";
 import { businessWhatsApp } from "./whatsapp";
 import { knownPickupPoint, rideMinutes } from "./delivery-pricing";
 import { trackingPath } from "./guest-access";
+import { prepWindowText } from "./prep-time";
 import {
   orderCancelledEmail,
   orderConfirmedEmail,
@@ -163,7 +164,8 @@ export async function emailOrderStatus(orderId: string, status: FulfillmentStatu
             ? { name: o.assignedAgent.name, phone: o.assignedAgent.phone, company: "De-Foodies rider" }
             : null
         : null;
-    const m = orderStatusEmail(site, eo, which, { etaMinutes, rider });
+    const readyText = which === "PREPARING" ? prepWindowText((Date.now() - o.createdAt.getTime()) / 60000) : null;
+    const m = orderStatusEmail(site, eo, which, { etaMinutes, readyText, rider });
     return sendEmail(to, m.subject, m.html, m.text, { ...key, tag: `order_${which.toLowerCase()}` });
   } catch (err) {
     console.error(`[mail] Order status email (${status}) failed:`, err);

@@ -9,6 +9,7 @@ import { MenuRow } from "./MenuRow";
 import { CategoryBar, categoryId } from "../preorder/CategoryBar";
 import { useCart } from "@/lib/cart-store";
 import { SkeletonBentoCard } from "./SkeletonBentoCard";
+import { PrepTimeNote } from "@/components/PrepTimeNote";
 
 gsap.registerPlugin(useGSAP);
 
@@ -157,6 +158,9 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
           </div>
         </div>
       )}
+
+      {/* ── How long food takes: everything is cooked after the order ── */}
+      {isBranchActive && <PrepTimeNote variant="strip" />}
 
       {/* ── Categories: pinned while scrolling, highlight the section you're in, tap to jump ── */}
       {categories.length > 1 && (

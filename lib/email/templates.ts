@@ -6,6 +6,8 @@
  * has a plain-text version.
  */
 
+import { PREP_RANGE } from "../prep-time";
+
 export type FulfillmentKind = "DELIVERY" | "PICKUP" | "DINE_IN";
 
 export interface EmailOrderItem {
@@ -288,8 +290,8 @@ export function orderConfirmedEmail(site: Site, o: EmailOrder, opts: { firstOrde
   const lead = o.isPreorder
     ? `Thanks, ${name}. Your payment is in and your food is reserved. We'll start cooking when we open and keep you posted at every step.`
     : opts.firstOrder
-      ? `Welcome to De-Foodies, ${name}. Our kitchen has your order and will cook it fresh. We'll email you as it moves along.`
-      : `Thanks, ${name}. Our kitchen has your order and will cook it fresh. We'll email you as it moves along.`;
+      ? `Welcome to De-Foodies, ${name}. Our kitchen has your order and will cook it fresh. Expect it in ${PREP_RANGE}. We'll email you as it moves along.`
+      : `Thanks, ${name}. Our kitchen has your order and will cook it fresh. Expect it in ${PREP_RANGE}. We'll email you as it moves along.`;
   const html = layout(site, {
     preheader: `Order #${o.orderNumber} · ${naira(o.total)} paid`,
     badge: pill(`Order #${o.orderNumber}`),
@@ -323,6 +325,8 @@ export type UpdateStatus = "PREPARING" | "READY" | "OUT_FOR_DELIVERY";
 export interface StatusExtras {
   /** Minutes until ready (preparing) or until it arrives (on the way) */
   etaMinutes?: number | null;
+  /** What is left of the 45–60 mins ("12–27 mins", "almost ready"), for the preparing email */
+  readyText?: string | null;
   rider?: { name: string | null; phone: string | null; company: string | null } | null;
 }
 
@@ -331,7 +335,7 @@ function statusCopy(o: EmailOrder, status: UpdateStatus, x: StatusExtras) {
   switch (status) {
     case "PREPARING":
       return {
-        badge: eta ? `Ready in ~${eta} mins` : "Being prepared",
+        badge: x.readyText ? (x.readyText === "almost ready" ? "Almost ready" : `Ready in ${x.readyText}`) : eta ? `Ready in ~${eta} mins` : "Being prepared",
         title: "Your food is being prepared",
         lead: `Our kitchen team at ${o.branchName} is cooking your order fresh right now.`,
         subject: `Order #${o.orderNumber} is being prepared`,

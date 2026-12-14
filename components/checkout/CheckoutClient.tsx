@@ -20,6 +20,7 @@ import { SaveDetailsCard } from "./SaveDetailsCard";
 import { PaymentFailedBanner, type CheckoutNoticeData } from "./PaymentFailedBanner";
 import { openPaystackModal } from "@/lib/paystack";
 import { validateCustomer } from "@/lib/checkout-validation";
+import { PREP_RANGE } from "@/lib/prep-time";
 import { createInstantOrderAction, verifyPaystackPaymentAction } from "@/actions/orders";
 import { getAvailableTablesAction } from "@/actions/tables";
 
@@ -407,7 +408,7 @@ export const CheckoutClient: React.FC<{
           className="text-sm leading-relaxed mb-6"
           style={{ color: "var(--brand-secondary-text)" }}
         >
-          Your order <strong style={{ color: "var(--brand-on-surface)" }}>#{orderId}</strong> has been sent to our kitchen. We&apos;ll notify you once it&apos;s ready!
+          Your order <strong style={{ color: "var(--brand-on-surface)" }}>#{orderId}</strong> has been sent to our kitchen. It&apos;s cooked fresh, so expect it in {PREP_RANGE}. We&apos;ll update you as it moves along.
         </p>
 
         <div

@@ -8,6 +8,7 @@
 
 import React from "react";
 import { TAX_RATE as TAX_RATE_DEFAULT } from "@/constants/pricing";
+import { PrepTimeNote } from "@/components/PrepTimeNote";
 
 interface Props {
   subtotal: number;
@@ -148,6 +149,9 @@ export const PaymentPanel: React.FC<Props> = ({
           {money(total)}
         </span>
       </div>
+
+      {/* The time promise, right before they pay */}
+      <PrepTimeNote className="mb-3" />
 
       {/* ── Pay CTA ── */}
       <button
