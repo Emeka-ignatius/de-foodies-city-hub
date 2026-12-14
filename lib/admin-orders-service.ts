@@ -142,6 +142,10 @@ function toRow(o: OrderWithDetail, now: Date) {
     customerName: o.guestName ?? o.user?.name ?? "Customer",
     customerEmail: o.guestEmail ?? o.user?.email ?? null,
     customerPhone: o.guestPhone ?? o.user?.phone ?? null,
+    /** Ordered without an account (the details above are what they typed at checkout) */
+    isGuest: !o.userId,
+    /** Ticked "Send me deals by WhatsApp or email" at checkout. Only message people for whom this is true. */
+    marketingConsent: o.marketingConsent,
     address: o.deliveryAddress,
     deliveryFee: o.fulfillmentType === "DELIVERY" ? (o.deliveryFee != null ? Number(o.deliveryFee) : null) : null,
     onMap: o.deliveryLat != null && o.deliveryLng != null,

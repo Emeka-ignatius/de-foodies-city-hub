@@ -5,7 +5,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCart } from "@/lib/cart-store";
 import { naira } from "@/lib/whatsapp";
-import { TAX_RATE, packCharge } from "@/constants/pricing";
+import { cartTotals } from "@/lib/cart-totals";
+import { cartBarHidden } from "@/lib/cart-bar";
+import { CartDelivery } from "@/components/cart/CartDelivery";
 import { TicketPeek, type PrintedLine } from "@/components/preorder/TicketPeek";
 import { useTicketDrawer } from "@/components/preorder/useTicketDrawer";
 
@@ -21,7 +23,7 @@ const Perf = () => <div className="my-4 border-t-2 border-dashed" style={{ borde
  * pull out the whole ticket, change quantities, and go to checkout. Desktop keeps the side cart drawer.
  */
 export function MobileTicket() {
-  const { items, itemCount, subtotal, isOpen, closeCart, updateQty, removeItem } = useCart();
+  const { items, itemCount, subtotal, isOpen, closeCart, updateQty, removeItem, delivery } = useCart();
   const pathname = usePathname();
   const { isPhone, open, openTicket, closeTicket, dismiss, drawerRef, bodyRef, handleProps } = useTicketDrawer();
   const [lastPrinted, setLastPrinted] = useState<PrintedLine | null>(null);
@@ -56,12 +58,15 @@ export function MobileTicket() {
     if (open && itemCount === 0) closeTicket();
   }, [open, itemCount, closeTicket]);
 
-  if (pathname === "/checkout" || (itemCount === 0 && !open)) return null;
+  // Not on checkout or the sign-in pages: the peek strip would sit on top of their buttons.
+  if (cartBarHidden(pathname) || (itemCount === 0 && !open)) return null;
 
-  const tax = Math.round(subtotal * TAX_RATE * 100) / 100;
-  // Takeaway packs, as for delivery or pickup (dine-in drops them at checkout).
-  const packs = packCharge(items.map((i) => ({ pack: i.pack, quantity: i.quantity })), "DELIVERY");
-  const total = subtotal + packs + tax;
+  // Takeaway packs, as for delivery or pickup (dine-in drops them at checkout). Delivery once the address is priced.
+  const { vat: tax, packs, delivery: deliveryFee, deliveryPending, total } = cartTotals(
+    items.map((i) => ({ pack: i.pack, quantity: i.quantity })),
+    subtotal,
+    delivery.located?.feeNaira ?? null
+  );
   const unavailable = items.filter((i) => !i.isAvailable);
 
   return (
@@ -139,6 +144,8 @@ export function MobileTicket() {
               </ul>
 
               <Perf />
+              <CartDelivery variant="paper" />
+              <Perf />
               <dl className="space-y-1 text-sm">
                 <div className="flex justify-between">
                   <dt>Food</dt>
@@ -154,18 +161,20 @@ export function MobileTicket() {
                   <dt>VAT 7.5%</dt>
                   <dd className="tabular-nums">{naira(tax)}</dd>
                 </div>
-                <div className="flex justify-between" style={{ color: INK_SOFT }}>
+                <div className="flex justify-between" style={deliveryPending ? { color: INK_SOFT } : undefined}>
                   <dt>Delivery</dt>
-                  <dd>priced at checkout</dd>
+                  <dd className="tabular-nums">{deliveryPending ? "enter your address" : naira(deliveryFee ?? 0)}</dd>
                 </div>
                 <div className="flex items-baseline justify-between pt-2 text-lg font-black">
-                  <dt>TOTAL</dt>
+                  <dt>{deliveryPending ? "TOTAL (before delivery)" : "TOTAL"}</dt>
                   <dd className="tabular-nums">{naira(total)}</dd>
                 </div>
               </dl>
-              <p className="mt-1 text-[11px]" style={{ color: INK_SOFT }}>
-                Delivery is priced for your exact address when you check out.
-              </p>
+              {deliveryPending && (
+                <p className="mt-1 text-[11px]" style={{ color: INK_SOFT }}>
+                  Add your address above to see the delivery fee. No account needed.
+                </p>
+              )}
 
               {unavailable.length > 0 ? (
                 <p role="alert" className="mt-5 text-sm font-bold" style={{ color: "#9B1111" }}>

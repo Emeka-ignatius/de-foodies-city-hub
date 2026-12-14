@@ -9,6 +9,9 @@ import { calculateOrderTotal, computePayable, dishPack, packCharge } from "./pri
 import { CreateOrderSchema, CreateOrderInput } from "./schemas/orders";
 import { OrderRuleError } from "./order-errors";
 import { isLiveDeliveryPricing, priceDelivery, verifyLocation } from "./delivery-pricing";
+import { resolveOrderContact } from "./order-contact";
+import { guestTrackingToken, trackingPath } from "./guest-access";
+import { hit, LIMITS } from "./rate-limit";
 
 /**
  * Extra settings for orders that do not come through the normal checkout.
@@ -32,6 +35,7 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
     // Pre-orders are guest orders, so there is no session to bind and the normal fulfillment switches don't apply.
     validated.userId = undefined;
     validated.fulfillmentType = "DELIVERY";
+    validated.marketingConsent = false; // pre-orders have their own sign-up form; consent isn't asked here
   } else {
     // Bind the order to the signed-in user (ignore any client-supplied userId).
     let sessionUserId: string | undefined;
@@ -50,6 +54,26 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
         "FULFILLMENT_UNAVAILABLE",
         "That way of ordering isn't available yet. Please choose delivery."
       );
+    }
+
+    // Who is ordering. Guests must leave name, phone and email (that is what lets us follow the order up); a signed-in
+    // customer's details come from their account. Checked on the server because the form can be skipped.
+    const account = sessionUserId
+      ? await db.user.findUnique({ where: { id: sessionUserId }, select: { name: true, email: true, phone: true } })
+      : null;
+    const contact = resolveOrderContact(
+      { name: validated.guestName, email: validated.guestEmail, phone: validated.guestPhone },
+      account,
+      { delivery: validated.fulfillmentType === "DELIVERY" }
+    );
+    if (!contact.ok) throw new OrderRuleError("INVALID_ORDER", contact.message);
+    validated.guestName = contact.name || undefined;
+    validated.guestEmail = contact.email;
+    validated.guestPhone = contact.phone ?? undefined;
+
+    // Each unpaid order is a row we keep, so one email address can't be used to flood the database.
+    if (!sessionUserId && !hit(`order-create:email:${contact.email}`, LIMITS.guestOrderPerEmail)) {
+      throw new OrderRuleError("RATE_LIMITED", "You've started a lot of orders. Please finish one of them, or message us on WhatsApp.");
     }
   }
 
@@ -211,6 +235,7 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
         guestName: validated.guestName,
         guestEmail: validated.guestEmail,
         guestPhone: validated.guestPhone,
+        marketingConsent: validated.marketingConsent === true,
         paymentStatus: PaymentStatus.PENDING,
         status: FulfillmentStatus.AWAITING_PAYMENT,
         totalAmount,
@@ -226,6 +251,14 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
         ...(preorder ? { isPreorder: true, preorderHold: true, deliveryArea: preorder.area ?? null } : {}),
       },
     });
+
+    // A signed-in customer who ticks the box has opted in on their account too. Leaving it unticked never turns it off.
+    if (validated.userId && validated.marketingConsent === true) {
+      await tx.user.updateMany({
+        where: { id: validated.userId, marketingConsent: false },
+        data: { marketingConsent: true, marketingConsentAt: new Date() },
+      });
+    }
 
     // 5. Create immutable snapshots for each line item
     for (let i = 0; i < validated.items.length; i++) {
@@ -264,6 +297,12 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
       payable,
       /** Who will deliver (may differ from the customer's pick if that courier couldn't price it) */
       deliveryCourier: delivery?.courier ?? null,
+      /** Where to follow this order. A guest's link carries a signature, since they have no account to sign in to. */
+      trackPath: trackingPath(order.orderNumber, { guest: !validated.userId }),
+      /** True when this order has no account behind it: checkout then offers to save the details */
+      isGuest: !validated.userId,
+      /** Proves to the server that this browser placed the guest order (used by "Save my details") */
+      guestToken: validated.userId ? null : guestTrackingToken(order.orderNumber),
       status: order.status,
       paymentStatus: order.paymentStatus,
     };

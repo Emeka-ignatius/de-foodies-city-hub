@@ -2,7 +2,6 @@ import { NO_INDEX } from "@/lib/seo";
 import { Metadata } from "next";
 import { CheckoutClient } from "@/components/checkout/CheckoutClient";
 import { auth } from "@/auth";
-import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { getEnabledFulfillmentTypes } from "@/lib/features";
 
@@ -13,11 +12,8 @@ export const metadata: Metadata = {
 };
 
 export default async function CheckoutPage() {
+  // No account needed to order: a visitor without one checks out as a guest and is offered to save their details after paying.
   const session = await auth();
-
-  if (!session?.user) {
-    redirect("/sign-up?callbackUrl=/checkout");
-  }
 
   // Real, open branches (this used to be a hardcoded dummy list)
   const branches = await db.branch.findMany({
@@ -28,17 +24,21 @@ export default async function CheckoutPage() {
 
   const fulfillmentTypes = await getEnabledFulfillmentTypes();
 
+  // A signed-in customer's details are filled in for them (the server still reads them from the account).
+  const account = session?.user?.id
+    ? await db.user.findUnique({ where: { id: session.user.id }, select: { name: true, email: true, phone: true } })
+    : null;
+
   return (
     <CheckoutClient
       branches={branches}
       fulfillmentTypes={fulfillmentTypes}
-      userEmail={session.user.email}
+      account={account ? { name: account.name ?? "", email: account.email, phone: account.phone ?? "" } : null}
       paystackPublicKey={
         process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY ||
         process.env.PAYSTACK_PUBLIC_KEY ||
         ""
       }
     />
-
   );
 }

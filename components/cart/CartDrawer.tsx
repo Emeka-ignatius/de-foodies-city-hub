@@ -7,7 +7,8 @@
  */
 
 import React from "react";
-import { packCharge } from "@/constants/pricing";
+import { cartTotals } from "@/lib/cart-totals";
+import { CartDelivery } from "@/components/cart/CartDelivery";
 import Image from "next/image";
 import Link from "next/link";
 import { useCart } from "@/lib/cart-store";
@@ -208,15 +209,17 @@ const CartEmpty: React.FC<{ onClose: () => void }> = ({ onClose }) => (
 
 // ─── Main Drawer ───────────────────────────────────────────────
 export const CartDrawer: React.FC = () => {
-  const { items, isOpen, closeCart, subtotal } = useCart();
-  // Takeaway packs, as for delivery or pickup (dine-in drops them at checkout).
-  const packs = packCharge(items.map((i) => ({ pack: i.pack, quantity: i.quantity })), "DELIVERY");
+  const { items, isOpen, closeCart, subtotal, delivery } = useCart();
+  // Takeaway packs, as for delivery or pickup (dine-in drops them at checkout). Delivery once the address is priced.
+  const { packs, vat, delivery: deliveryFee, deliveryPending, total } = cartTotals(
+    items.map((i) => ({ pack: i.pack, quantity: i.quantity })),
+    subtotal,
+    delivery.located?.feeNaira ?? null
+  );
 
   const availableItems = items.filter((i) => i.isAvailable);
   const unavailableItems = items.filter((i) => !i.isAvailable);
   const hasUnavailable = unavailableItems.length > 0;
-
-  const taxNote = "Calculated at checkout";
 
   return (
     <>
@@ -282,6 +285,11 @@ export const CartDrawer: React.FC = () => {
                 <CartLineRow key={item.cartLineId} item={item} />
               ))}
 
+              {/* Delivery: enter the address here to see the fee and the full total before checkout (no account needed) */}
+              <div className="rounded-xl p-4" style={{ background: "var(--brand-surface-high)", border: "1px solid var(--glass-border)" }}>
+                <CartDelivery variant="dark" />
+              </div>
+
               {/* Unavailable/sold-out items */}
               {hasUnavailable && (
                 <>
@@ -326,15 +334,21 @@ export const CartDrawer: React.FC = () => {
                   </div>
                 )}
                 <div className="flex items-center justify-between">
-                  <span
-                    className="text-sm"
-                    style={{ color: "var(--brand-secondary-text)" }}>
-                    Taxes & Fees
+                  <span className="text-sm" style={{ color: "var(--brand-secondary-text)" }}>
+                    VAT 7.5%
+                  </span>
+                  <span className="text-sm font-semibold tabular-nums" style={{ color: "var(--brand-on-surface)" }}>
+                    ₦{vat.toLocaleString("en-NG", { maximumFractionDigits: 2 })}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm" style={{ color: "var(--brand-secondary-text)" }}>
+                    Delivery
                   </span>
                   <span
-                    className="text-sm"
-                    style={{ color: "var(--brand-secondary-text)" }}>
-                    {taxNote}
+                    className="text-sm font-semibold tabular-nums"
+                    style={{ color: deliveryPending ? "var(--brand-secondary-text)" : "var(--brand-on-surface)" }}>
+                    {deliveryPending ? "enter your address" : `₦${(deliveryFee ?? 0).toLocaleString("en-NG")}`}
                   </span>
                 </div>
               </div>
@@ -346,12 +360,12 @@ export const CartDrawer: React.FC = () => {
                 <span
                   className="font-heading font-bold text-lg"
                   style={{ color: "var(--brand-on-surface)" }}>
-                  Total
+                  {deliveryPending ? "Total (before delivery)" : "Total"}
                 </span>
                 <span
                   className="font-heading font-black text-xl tabular-nums"
                   style={{ color: "var(--brand-on-surface)" }}>
-                  ₦{(subtotal + packs).toLocaleString()}
+                  ₦{total.toLocaleString("en-NG", { maximumFractionDigits: 2 })}
                 </span>
               </div>
 

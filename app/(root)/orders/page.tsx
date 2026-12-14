@@ -18,16 +18,18 @@ export const dynamic = "force-dynamic";
 export default async function OrderTrackingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ o?: string }>;
+  searchParams: Promise<{ o?: string; t?: string }>;
 }) {
   const session = await auth();
-  const { o } = await searchParams;
-  if (!session?.user) {
+  const { o, t } = await searchParams;
+  // A guest has no account: their order link carries a signature (t) that opens just that order.
+  const guestToken = typeof t === "string" && t ? t : undefined;
+  if (!session?.user && !(o && guestToken)) {
     redirect(`/login?callbackUrl=${encodeURIComponent(o ? `/orders?o=${o}` : "/orders")}`);
   }
 
   if (o) {
-    const snapshot = await getTrackingSnapshot(o, session.user);
+    const snapshot = await getTrackingSnapshot(o, session?.user ?? null, guestToken);
     if (!snapshot) notFound();
     const placedAt = new Date(snapshot.placedAt).toLocaleString("en-NG", {
       month: "short",
@@ -38,11 +40,12 @@ export default async function OrderTrackingPage({
     return (
       <TrackingClient
         initialSnapshot={{ ...snapshot, placedAt } as unknown as ITrackingOrderSnapshot}
+        guestToken={session?.user ? undefined : guestToken}
       />
     );
   }
 
-  const orders = await listMyOrders(session.user.id);
+  const orders = await listMyOrders(session!.user.id);
   return (
     <div className="max-w-2xl mx-auto px-4 py-12">
       <h1 className="font-heading font-bold text-3xl mb-6" style={{ color: "var(--brand-on-surface)" }}>

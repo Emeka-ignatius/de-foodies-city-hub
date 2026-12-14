@@ -4,6 +4,7 @@ import { appUrl, sendEmail } from "./mail";
 import { computePayable } from "./pricing";
 import { businessWhatsApp } from "./whatsapp";
 import { knownPickupPoint, rideMinutes } from "./delivery-pricing";
+import { trackingPath } from "./guest-access";
 import {
   orderCancelledEmail,
   orderConfirmedEmail,
@@ -86,8 +87,9 @@ function toEmailOrder(o: LoadedOrder, site: Site): EmailOrder {
     address: [o.deliveryAddress, o.deliveryArea].filter(Boolean).join(", ") || null,
     branchName: o.branch.name,
     branchAddress: o.branch.address || null,
-    // The tracking page needs an account; guests get WhatsApp instead.
-    trackUrl: o.userId ? `${site.url}/orders?o=${encodeURIComponent(o.orderNumber)}` : null,
+    // Account holders sign in to track; a guest's link carries a signature that opens just this one order.
+    // (Pre-orders wait on opening day, so they have nothing to track yet.)
+    trackUrl: o.isPreorder && o.preorderHold ? null : `${site.url}${trackingPath(o.orderNumber, { guest: !o.userId })}`,
     whatsappUrl: site.whatsappUrl,
     imageUrl: absolute(o.items.find((i) => i.menuItem?.imageUrl)?.menuItem?.imageUrl, site.url),
     isPreorder: o.isPreorder && o.preorderHold,

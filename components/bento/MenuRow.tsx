@@ -4,6 +4,7 @@ import React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import type { BentoMenuItem } from "./BentoCard";
+import { startingPriceOf } from "@/lib/starting-price";
 
 const naira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
 
@@ -27,7 +28,8 @@ export function MenuRow({
 }) {
   const available = item.isAvailable && isBranchActive;
   const hasChoices = (item.modifierGroups ?? []).some((g) => g.options.length > 0);
-  const priced = hasChoices && (item.modifierGroups ?? []).some((g) => g.options.some((o) => Number(o.priceDelta) !== 0));
+  // The cheapest way to order it (base + the cheapest pick of each required choice), not just the base price
+  const { price, from: priced } = startingPriceOf(item);
 
   return (
     <article className="flex rounded-2xl overflow-hidden" style={{ background: "var(--brand-surface)", border: "1px solid var(--brand-outline-variant)", opacity: available ? 1 : 0.6 }}>
@@ -73,7 +75,7 @@ export function MenuRow({
           {/* "from" sits on its own small line so price + button fit side by side on narrow phones */}
           <span className="min-w-0 flex flex-col leading-tight font-heading font-black text-base tabular-nums whitespace-nowrap" style={{ color: "var(--brand-primary)" }}>
             {priced && <span className="text-[11px] font-bold uppercase tracking-wider" style={{ color: "var(--brand-secondary-text)" }}>from</span>}
-            {naira(Number(item.basePrice))}
+            {naira(price)}
           </span>
           {available ? (
             <button

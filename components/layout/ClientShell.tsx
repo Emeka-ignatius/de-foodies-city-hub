@@ -13,6 +13,7 @@
 import React from "react";
 import { usePathname } from "next/navigation";
 import { PORTAL_PREFIXES } from "@/lib/roles";
+import { cartBarHidden } from "@/lib/cart-bar";
 import { CartProvider, useCart } from "@/lib/cart-store";
 import { CartDrawer } from "@/components/cart/CartDrawer";
 import { FloatingCartBanner } from "@/components/cart/FloatingCartBanner";
@@ -42,7 +43,8 @@ const ShellInner: React.FC<IClientShellProps> = ({
         cartCount={itemCount}
         onCartOpen={openCart}
       />
-      <main className="app-shell-content">
+      {/* Room under the page for the cart bar, so it never sits on top of the last button or form field */}
+      <main className={`app-shell-content ${itemCount > 0 && !cartBarHidden(pathname) ? "pb-28" : ""}`}>
         {children}
         {/* Phones: the cart is a paper ticket (inside main, so opening it can pause the page's scrolling) */}
         <MobileTicket />

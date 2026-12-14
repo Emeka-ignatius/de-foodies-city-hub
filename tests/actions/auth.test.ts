@@ -69,6 +69,8 @@ describe("Auth Server Actions", () => {
         password: "hashed",
         role: Role.CUSTOMER,
         isActive: true,
+        marketingConsent: false,
+        marketingConsentAt: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       });
@@ -93,6 +95,8 @@ describe("Auth Server Actions", () => {
         password: "hashed_password",
         role: Role.CUSTOMER,
         isActive: true,
+        marketingConsent: false,
+        marketingConsentAt: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       });

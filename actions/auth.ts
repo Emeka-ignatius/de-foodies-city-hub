@@ -89,6 +89,13 @@ export async function signUpAction(
         role: Role.CUSTOMER,
       },
     });
+    // Orders this person placed as a guest with the same email now belong to the account.
+    try {
+      const { linkGuestOrders } = await import("../lib/guest-account");
+      await linkGuestOrders({ id: newUser.id, email: newUser.email });
+    } catch (err) {
+      console.error("[signUpAction] linking guest orders failed:", err);
+    }
     const { emailWelcome } = await import("../lib/order-emails");
     await emailWelcome({ id: newUser.id, email: newUser.email, name: newUser.name });
 

@@ -10,6 +10,7 @@ import { categoryId } from "@/lib/category-id";
 import { getDishBySlug, slugOf } from "@/lib/menu-service";
 import { breadcrumbJsonLd, businessFacts, dishJsonLd, dishSearchName, faqJsonLd, jsonLd, serviceAreaPhrase, type Faq } from "@/lib/seo";
 import { naira } from "@/lib/whatsapp";
+import { startingPriceOf } from "@/lib/starting-price";
 
 /** Reads the live menu (prices change in /admin) and the coming-soon header. */
 export const dynamic = "force-dynamic";
@@ -22,7 +23,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { dish } = found;
   const f = businessFacts();
   const name = dishSearchName(dish.title);
-  const price = naira(Number(dish.basePrice));
+  const start = startingPriceOf(dish);
+  const price = `${start.from ? "from " : ""}${naira(start.price)}`;
   const description = `${name} from De-Foodies City Hub, ${price}${dish.unit ? ` per ${dish.unit.toLowerCase()}` : ""}. ${dish.description ? `${dish.description} ` : ""}Order online for delivery in ${f.city}, pay securely with Paystack.`;
   return {
     title: { absolute: `${name} Delivery in ${f.city}: ${price} | De-Foodies City Hub` },
@@ -45,7 +47,8 @@ export default async function DishPage({ params }: Params) {
   const bare = (await headers()).get("x-coming-soon") === "1";
   const f = businessFacts();
   const name = dishSearchName(dish.title);
-  const price = Number(dish.basePrice);
+  const start = startingPriceOf(dish);
+  const price = start.price;
   const groups = (dish.modifierGroups ?? []).filter((g) => g.options.length > 0);
   const options = groups.flatMap((g) => g.options.map((o) => o.name));
   const orderable = dish.isAvailable && isBranchActive;
@@ -55,7 +58,7 @@ export default async function DishPage({ params }: Params) {
   const faqs: Faq[] = [
     {
       q: `How much is ${name} at De-Foodies City Hub?`,
-      a: `${dish.title} is ${naira(price)}${dish.unit ? ` per ${dish.unit.toLowerCase()}` : ""}${groups.length ? ", before any extras you choose" : ""}. VAT (7.5%) and delivery are added at checkout, and you see the full total before you pay.`,
+      a: `${dish.title} is ${start.from ? "from " : ""}${naira(price)}${dish.unit ? ` per ${dish.unit.toLowerCase()}` : ""}${groups.length ? ", before any extras you choose" : ""}. VAT (7.5%) and delivery are added at checkout, and you see the full total before you pay.`,
     },
     {
       q: `Do you deliver ${name} in ${f.city}?`,
@@ -87,7 +90,7 @@ export default async function DishPage({ params }: Params) {
           <Link href={`/menu/${slugOf(i)}`} className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3 transition-colors hover:bg-[var(--brand-surface-high)]" style={{ border: "1px solid var(--brand-outline-variant)" }}>
             <span className="font-semibold text-sm">{i.title}</span>
             <span className="text-sm font-bold tabular-nums whitespace-nowrap" style={{ color: "var(--brand-primary)" }}>
-              {naira(Number(i.basePrice))}
+              {startingPriceOf(i).from ? "from " : ""}{naira(startingPriceOf(i).price)}
             </span>
           </Link>
         </li>
@@ -104,14 +107,14 @@ export default async function DishPage({ params }: Params) {
         eyebrow={`${dish.category.name} · Delivery in ${f.city}`}
         title={
           <>
-            {dish.title} <span style={{ color: "var(--brand-primary)" }}>· {naira(price)}</span>
+            {dish.title} <span style={{ color: "var(--brand-primary)" }}>· {start.from ? "from " : ""}{naira(price)}</span>
           </>
         }
         intro={`${dish.description ? `${dish.description} ` : ""}Order ${name.toLowerCase()} from De-Foodies City Hub for delivery in ${serviceAreaPhrase(f)}. Pay online with Paystack and track your order live.`}>
         {bare ? (
           <PrimaryCta href={`/#${categoryId(dish.category.name)}`}>Pre-order {name}</PrimaryCta>
         ) : orderable ? (
-          <DishOrderButton item={dish} label={`Add to cart · ${naira(price)}`} />
+          <DishOrderButton item={dish} label={`Add to cart · ${start.from ? "from " : ""}${naira(price)}`} />
         ) : (
           <span className="h-12 px-6 rounded-xl inline-flex items-center font-heading font-bold text-sm" style={{ border: "1px solid var(--brand-outline)" }}>
             Sold out today
@@ -145,7 +148,7 @@ export default async function DishPage({ params }: Params) {
           <div className="space-y-6">
             <dl className="grid grid-cols-2 gap-3">
               {[
-                ["Price", `${naira(price)}${dish.unit ? ` / ${dish.unit.toLowerCase()}` : ""}`],
+                ["Price", `${start.from ? "from " : ""}${naira(price)}${dish.unit ? ` / ${dish.unit.toLowerCase()}` : ""}`],
                 ["Category", dish.category.name],
                 ...(dish.prepTimeMinutes ? [["Ready in", `about ${dish.prepTimeMinutes} min`]] : []),
                 ["Delivery", `${f.city}, priced at checkout`],

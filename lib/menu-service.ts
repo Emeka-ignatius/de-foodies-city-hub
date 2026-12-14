@@ -80,7 +80,8 @@ export async function getPublicMenuCatalog(branchId?: string): Promise<{
             id: group.id,
             name: group.name,
             isRequired: group.isRequired,
-            options: group.options.map((opt: any) => ({
+            // An option that's switched off can't be ordered (the server refuses it), so it must not be offered or set the price
+            options: group.options.filter((opt: any) => opt.isAvailable !== false).map((opt: any) => ({
               id: opt.id,
               name: opt.name,
               priceDelta: opt.priceDelta.toString(),

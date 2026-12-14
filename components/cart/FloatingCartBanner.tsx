@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCart } from "@/lib/cart-store";
+import { cartBarHidden } from "@/lib/cart-bar";
 
 /**
  * FloatingCartBanner — A sleek, glassmorphic floating banner near the bottom of the viewport
@@ -13,8 +14,8 @@ export const FloatingCartBanner: React.FC = () => {
   const { itemCount, subtotal, isOpen, openCart } = useCart();
   const pathname = usePathname();
 
-  // Hide on the checkout page itself, when the cart drawer is currently open, or if the cart is empty
-  const isVisible = itemCount > 0 && !isOpen && pathname !== "/checkout";
+  // Hide on checkout and the sign-in pages (it would cover their buttons), when the cart drawer is open, or if the cart is empty
+  const isVisible = itemCount > 0 && !isOpen && !cartBarHidden(pathname);
 
   return (
     <div

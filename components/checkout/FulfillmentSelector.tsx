@@ -18,7 +18,6 @@ export interface FulfillmentData {
   /** Set once the address has been searched: signed map point, the courier picked and its fee */
   location?: LocatedAddress | null;
   aptFloor?: string;
-  contactPhone?: string;
   // Pickup
   branchId?: string;
   // Dine-in: the table is picked from the admin's list, never typed
@@ -56,21 +55,24 @@ const TABS: { id: FulfillmentType; label: string }[] = [
   { id: "DINE_IN", label: "Dine-in" },
 ];
 
-function FieldWrapper({
+export function FieldWrapper({
   label,
   error,
   field,
+  htmlFor,
   children,
 }: {
   label: string;
   error?: string;
   /** Lets checkout scroll to (and focus) this field when it's the first thing missing */
-  field?: keyof FulfillmentData;
+  field?: string;
+  htmlFor?: string;
   children: React.ReactNode;
 }) {
   return (
     <div data-field={field}>
       <label
+        htmlFor={htmlFor}
         className="block text-xs font-bold uppercase tracking-wider mb-1.5"
         style={{ color: "var(--brand-secondary-text)" }}
       >
@@ -90,13 +92,17 @@ function FieldWrapper({
   );
 }
 
-function InputField({
+export function InputField({
   placeholder,
   value,
   onChange,
   hasError,
   type = "text",
   icon,
+  id,
+  autoComplete,
+  disabled,
+  maxLength,
 }: {
   placeholder: string;
   value: string;
@@ -104,6 +110,10 @@ function InputField({
   hasError?: boolean;
   type?: string;
   icon?: React.ReactNode;
+  id?: string;
+  autoComplete?: string;
+  disabled?: boolean;
+  maxLength?: number;
 }) {
   const [focused, setFocused] = useState(false);
   return (
@@ -124,13 +134,17 @@ function InputField({
         <span style={{ color: "var(--brand-secondary-text)" }}>{icon}</span>
       )}
       <input
+        id={id}
         type={type}
         placeholder={placeholder}
         value={value}
+        autoComplete={autoComplete}
+        disabled={disabled}
+        maxLength={maxLength}
         onChange={(e) => onChange(e.target.value)}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        className="flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--brand-secondary-text)]"
+        className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--brand-secondary-text)] disabled:opacity-70"
         style={{ color: "var(--brand-on-surface)" }}
       />
     </div>
@@ -217,24 +231,15 @@ export const FulfillmentSelector: React.FC<Props> = ({
             />
           </FieldWrapper>
 
-          <div className="grid grid-cols-2 gap-3">
-            <FieldWrapper label="Apt / Floor">
-              <InputField
-                placeholder="Optional"
-                value={value.aptFloor ?? ""}
-                onChange={(v) => set("aptFloor", v)}
-              />
-            </FieldWrapper>
-            <FieldWrapper label="Contact" error={errors.contactPhone} field="contactPhone">
-              <InputField
-                placeholder="0801 234 5678"
-                value={value.contactPhone ?? ""}
-                onChange={(v) => set("contactPhone", v)}
-                hasError={!!errors.contactPhone}
-                type="tel"
-              />
-            </FieldWrapper>
-          </div>
+          <FieldWrapper label="Apt / Floor / Landmark" htmlFor="checkout-apt">
+            <InputField
+              id="checkout-apt"
+              placeholder="Optional, e.g. Flat 4, opposite the pharmacy"
+              value={value.aptFloor ?? ""}
+              onChange={(v) => set("aptFloor", v)}
+              maxLength={80}
+            />
+          </FieldWrapper>
         </div>
       )}
 

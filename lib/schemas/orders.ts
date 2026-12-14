@@ -22,9 +22,12 @@ export const CreateOrderSchema = z.object({
   deliveryCourier: z.enum(["chowdeck", "own"]).optional(),
   /** Dine-in: the DiningTable the customer picked (the label is read from the table, never from the client) */
   tableId: z.string().optional(),
-  guestName: z.string().optional(),
-  guestEmail: z.string().email().optional(),
-  guestPhone: z.string().optional(),
+  /** Who is ordering. Required when nobody is signed in (checked in createOrderOrThrow, with friendly wording). */
+  guestName: z.string().trim().max(80).optional(),
+  guestEmail: z.string().trim().max(254).email().optional(),
+  guestPhone: z.string().trim().max(25).optional(),
+  /** "Send me deals by WhatsApp or email": only ever true when the customer ticked it */
+  marketingConsent: z.boolean().optional(),
   userId: z.string().optional(),
   items: z.array(OrderItemSchema).min(1),
 });
