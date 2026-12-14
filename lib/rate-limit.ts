@@ -85,4 +85,8 @@ export const LIMITS = {
   paymentVerifyPerIp: { max: 60, windowMs: 10 * 60 * 1000 },
   /** Creating orders. Same shared-IP caveat as above. */
   orderCreatePerIp: { max: 60, windowMs: 10 * 60 * 1000 },
+  /** Guest orders started under one email address */
+  guestOrderPerEmail: { max: 12, windowMs: 60 * 60 * 1000 },
+  /** "Save my details" after a guest order: it creates an account */
+  guestAccountPerIp: { max: 5, windowMs: 60 * 60 * 1000 },
 } satisfies Record<string, Limit>;

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { createInstantOrderAction } from "../../actions/orders";
+import { createInstantOrderAction as placeOrder } from "../../actions/orders";
+import { resetRateLimits } from "../../lib/rate-limit";
 import { CreateOrderSchema } from "../../lib/schemas/orders";
 import { FulfillmentType } from "@prisma/client";
 
@@ -42,9 +43,14 @@ const mockTx = {
   },
 };
 
+/** Nobody is signed in during these tests, so every order is a guest order and must say who it is for. */
+const guest = { guestName: "Ada Obi", guestEmail: "ada@example.com", guestPhone: "08031234567" };
+const createInstantOrderAction = (input: Parameters<typeof placeOrder>[0]) => placeOrder({ ...guest, ...input });
+
 describe("createInstantOrderAction & CreateOrderSchema", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetRateLimits();
     mockEnabledTypes.mockResolvedValue(["DELIVERY", "PICKUP", "DINE_IN"]);
   });
 

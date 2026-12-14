@@ -15,28 +15,46 @@ import {
   type TableOption,
 } from "./FulfillmentSelector";
 import { PaymentPanel } from "./PaymentPanel";
+import { CustomerDetails, type CustomerData, type CustomerErrors } from "./CustomerDetails";
+import { SaveDetailsCard } from "./SaveDetailsCard";
 import { PaymentFailedBanner, type CheckoutNoticeData } from "./PaymentFailedBanner";
 import { openPaystackModal } from "@/lib/paystack";
+import { validateCustomer } from "@/lib/checkout-validation";
 import { createInstantOrderAction, verifyPaystackPaymentAction } from "@/actions/orders";
 import { getAvailableTablesAction } from "@/actions/tables";
 
+/** What we already know about a signed-in customer (null for a guest: no account is needed to order) */
+export interface CheckoutAccount {
+  name: string;
+  email: string;
+  phone: string;
+}
+
 export const CheckoutClient: React.FC<{
-  userEmail?: string | null;
+  account?: CheckoutAccount | null;
   paystackPublicKey?: string;
   branches: BranchOption[];
   fulfillmentTypes: FulfillmentType[];
-}> = ({ userEmail, paystackPublicKey, branches, fulfillmentTypes }) => {
+}> = ({ account = null, paystackPublicKey, branches, fulfillmentTypes }) => {
   const router = useRouter();
-  const { items, subtotal, clearCart, removeItem, markUnavailable } = useCart();
+  const { items, subtotal, clearCart, removeItem, markUnavailable, delivery, setDeliveryAddress, setDeliveryLocation } = useCart();
+  const signedIn = !!account;
 
-  const [fulfillment, setFulfillment] = useState<FulfillmentData>({
+  // Address and price come from the cart (where the customer may already have entered them); the rest is local.
+  const [fulfillmentBase, setFulfillment] = useState<FulfillmentData>({
     type: "DELIVERY",
-    address: "",
     aptFloor: "",
-    contactPhone: "",
     branchId: branches[0]?.id ?? "",
     tableId: "",
   });
+  const fulfillment: FulfillmentData = { ...fulfillmentBase, address: delivery.address, location: delivery.located };
+  const [customer, setCustomer] = useState<CustomerData>({
+    name: account?.name ?? "",
+    phone: account?.phone ?? "",
+    email: account?.email ?? "",
+    marketing: false, // opt-in: never ticked for them
+  });
+  const [customerErrors, setCustomerErrors] = useState<CustomerErrors>({});
   const [tables, setTables] = useState<TableOption[] | null>(null);
 
   const [errors, setErrors] = useState<Partial<Record<keyof FulfillmentData, string>>>({});
@@ -44,9 +62,11 @@ export const CheckoutClient: React.FC<{
   const [notice, setNotice] = useState<(CheckoutNoticeData & { action?: "retry" | "removeUnavailable" }) | null>(null);
   const [orderSuccess, setOrderSuccess] = useState(false);
   const [orderId, setOrderId] = useState<string | null>(null);
+  /** A guest's finished order: where to follow it, and the proof that lets them save their details */
+  const [guestOrder, setGuestOrder] = useState<{ trackPath: string; token: string } | null>(null);
 
   // Dine-in: show this branch's tables and keep them fresh (another party may sit down while you browse).
-  const dineInBranch = fulfillment.type === "DINE_IN" ? fulfillment.branchId : "";
+  const dineInBranch = fulfillmentBase.type === "DINE_IN" ? (fulfillmentBase.branchId ?? "") : "";
   const refreshTables = useCallback(async () => {
     if (!dineInBranch) return;
     try {
@@ -78,19 +98,15 @@ export const CheckoutClient: React.FC<{
   const packFee = packCharge(items.map((i) => ({ pack: i.pack, quantity: i.quantity })), fulfillment.type);
 
   // Validate fields based on fulfillment type. Returns what's missing, in the order the fields appear.
-  const validate = useCallback((): Partial<Record<keyof FulfillmentData, string>> => {
+  const validate = (): { customer: CustomerErrors; fulfillment: Partial<Record<keyof FulfillmentData, string>> } => {
     const newErrors: Partial<Record<keyof FulfillmentData, string>> = {};
+    const customerProblems = validateCustomer(customer, { signedIn, delivery: fulfillment.type === "DELIVERY" });
 
     if (fulfillment.type === "DELIVERY") {
       if (!fulfillment.address?.trim()) {
         newErrors.address = "Please enter your delivery address";
       } else if (!fulfillment.location) {
         newErrors.address = "Press Search to price your delivery";
-      }
-      if (!fulfillment.contactPhone?.trim()) {
-        newErrors.contactPhone = "Please provide a contact phone number";
-      } else if (fulfillment.contactPhone.trim().length < 10) {
-        newErrors.contactPhone = "Please enter a valid phone number";
       }
     } else if (fulfillment.type === "PICKUP") {
       if (!fulfillment.branchId) {
@@ -106,18 +122,22 @@ export const CheckoutClient: React.FC<{
     }
 
     setErrors(newErrors);
-    return newErrors;
-  }, [fulfillment]);
+    setCustomerErrors(customerProblems);
+    return { customer: customerProblems, fulfillment: newErrors };
+  };
 
   /** Tells the customer exactly what's left to fill in, and takes them to the first one. */
-  const promptMissing = (missing: Partial<Record<keyof FulfillmentData, string>>) => {
-    const todo: Partial<Record<keyof FulfillmentData, string>> = {
+  const promptMissing = (all: { customer: CustomerErrors; fulfillment: Partial<Record<keyof FulfillmentData, string>> }) => {
+    const missing = { ...all.customer, ...all.fulfillment };
+    const todo: Record<string, string> = {
+      name: "Enter your full name",
+      phone: all.customer.phone?.includes("look right") ? "Check your phone number" : "Add a phone number",
+      email: all.customer.email?.includes("look right") ? "Check your email address" : "Enter your email",
       address: missing.address === "Press Search to price your delivery" ? "Tap Search on your address to get the delivery price" : "Enter your delivery address",
-      contactPhone: missing.contactPhone === "Please enter a valid phone number" ? "Check your contact phone number" : "Add a contact phone number",
       branchId: "Choose a branch",
       tableId: "Choose your table",
     };
-    const keys = (["address", "contactPhone", "branchId", "tableId"] as const).filter((k) => missing[k]);
+    const keys = (["name", "phone", "email", "address", "branchId", "tableId"] as const).filter((k) => (missing as Record<string, string | undefined>)[k]);
     toast.error(keys.length > 1 ? "A few details are missing" : "One detail is missing", {
       id: "checkout-missing", // replaces the last one instead of stacking
       description: keys.map((k) => `• ${todo[k]}`).join("\n"),
@@ -141,7 +161,7 @@ export const CheckoutClient: React.FC<{
       return;
     }
     const missing = validate();
-    if (Object.keys(missing).length > 0) return promptMissing(missing);
+    if (Object.keys(missing.customer).length + Object.keys(missing.fulfillment).length > 0) return promptMissing(missing);
 
     setIsProcessing(true);
 
@@ -155,8 +175,11 @@ export const CheckoutClient: React.FC<{
         deliveryLocation: fulfillment.type === "DELIVERY" ? fulfillment.location?.token : undefined,
         deliveryCourier: fulfillment.type === "DELIVERY" ? (fulfillment.location?.courier ?? undefined) : undefined,
         tableId: fulfillment.type === "DINE_IN" ? fulfillment.tableId || undefined : undefined,
-        guestEmail: userEmail || "customer@defoodiescityhub.com",
-        guestPhone: fulfillment.contactPhone || undefined,
+        // Who the order is for. Signed in: the server uses the account's own name and email, whatever is sent here.
+        guestName: customer.name.trim() || undefined,
+        guestEmail: customer.email.trim() || undefined,
+        guestPhone: customer.phone.trim() || undefined,
+        marketingConsent: customer.marketing,
         items: items.map((item) => ({
           menuItemId: item.menuItemId,
           quantity: item.quantity,
@@ -181,6 +204,8 @@ export const CheckoutClient: React.FC<{
           setNotice({ kind: "warning", title: "Search your address again", message: `${result.message} You haven't been charged.` });
         } else if (result.code === "INVALID_ORDER") {
           setNotice({ kind: "error", title: "Check your order details", message: result.message });
+        } else if (result.code === "RATE_LIMITED" || result.code === "FULFILLMENT_UNAVAILABLE") {
+          setNotice({ kind: "warning", title: "We couldn't start your order", message: `${result.message} You haven't been charged.` });
         } else {
           // Sold out / unavailable / removed: flag exactly those items in the cart and offer the fix.
           result.menuItemIds.forEach((id) => markUnavailable(id));
@@ -215,14 +240,14 @@ export const CheckoutClient: React.FC<{
     try {
       await openPaystackModal({
         key: pKey,
-        email: userEmail || "customer@defoodiescityhub.com",
+        email: account?.email ?? customer.email.trim(),
         amount: created.payable.totalKobo,
         ref: created.orderNumber,
         metadata: { orderId: created.orderId, orderNumber: created.orderNumber },
         onSuccess: async (reference) => {
           settled = true;
           // Step 3: confirm with Paystack. The customer has very likely been charged by now, so tell the truth.
-          const orderLink = { linkHref: `/orders?o=${encodeURIComponent(created.orderNumber)}`, linkLabel: "Check this order's status" };
+          const orderLink = { linkHref: created.trackPath, linkLabel: "Check this order's status" };
           try {
             const verified = await verifyPaystackPaymentAction(reference);
             if (!verified.success) {
@@ -236,7 +261,12 @@ export const CheckoutClient: React.FC<{
             }
             setOrderId(created.orderNumber);
             setOrderSuccess(true);
-            router.push(`/orders?o=${encodeURIComponent(created.orderNumber)}`);
+            if (created.guestToken) {
+              // A guest has no account to land in: stay here, show the confirmation and offer to save their details.
+              setGuestOrder({ trackPath: created.trackPath, token: created.guestToken });
+            } else {
+              router.push(created.trackPath);
+            }
             clearCart();
           } catch (err) {
             console.error("Paystack verification error:", err);
@@ -410,9 +440,14 @@ export const CheckoutClient: React.FC<{
           )}
         </div>
 
+        {/* Guests: offered after paying, never before. The order is already placed either way. */}
+        {guestOrder && orderId && customer.email && (
+          <SaveDetailsCard orderNumber={orderId} guestToken={guestOrder.token} email={customer.email.trim().toLowerCase()} />
+        )}
+
         <div className="flex flex-col sm:flex-row gap-3 w-full">
           <Link
-            href="/orders"
+            href={guestOrder?.trackPath ?? "/orders"}
             className="flex-1 h-12 rounded-xl font-bold text-sm inline-flex items-center justify-center transition-opacity hover:opacity-90 shadow-lg"
             style={{
               background: "var(--brand-primary)",
@@ -491,18 +526,32 @@ export const CheckoutClient: React.FC<{
           <CheckoutOrderSummary items={items} />
         </div>
 
-        {/* Right Column: Fulfillment + Payment */}
+        {/* Right Column: Details + Fulfillment + Payment */}
         <div className="lg:col-span-5 space-y-6">
+          <CustomerDetails
+            value={customer}
+            onChange={(next) => {
+              setCustomer(next);
+              setCustomerErrors({});
+            }}
+            errors={customerErrors}
+            signedIn={signedIn}
+          />
+
           <FulfillmentSelector
             value={fulfillment}
             branches={branches}
             tables={tables}
             allowedTypes={fulfillmentTypes}
-            onChange={(newFulfillment) => {
+            onChange={(next) => {
+              // The address and its price live with the cart, so they're kept in step with it.
+              if ((next.address ?? "") !== delivery.address) setDeliveryAddress(next.address ?? "");
+              if ((next.location ?? null) !== delivery.located) setDeliveryLocation(next.location ?? null);
               // Tables belong to a branch: switching branch drops the old selection.
-              setFulfillment(
-                newFulfillment.branchId !== fulfillment.branchId ? { ...newFulfillment, tableId: "" } : newFulfillment
-              );
+              setFulfillment((prev) => {
+                const rest: FulfillmentData = { type: next.type, aptFloor: next.aptFloor, branchId: next.branchId, tableId: next.tableId };
+                return next.branchId !== prev.branchId ? { ...rest, tableId: "" } : rest;
+              });
               // Clear error when user changes field
               setErrors({});
             }}

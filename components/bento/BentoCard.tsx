@@ -2,6 +2,7 @@
 
 import React from "react";
 import Image from "next/image";
+import { startingPriceOf } from "@/lib/starting-price";
 
 export interface BentoMenuItem {
   id: string;
@@ -75,6 +76,8 @@ export const BentoCard: React.FC<BentoCardProps> = ({
 
   // Same rule as the pre-order menu: only a dish with options (e.g. a combo) needs choosing first.
   const hasChoices = (item.modifierGroups ?? []).some((g) => g.options.length > 0);
+  // What the dish costs at its cheapest (base + the cheapest pick of each required choice); "from" only when the choice changes the price
+  const { price, from: priceVaries } = startingPriceOf(item);
   const addLabel = hasChoices ? `Choose options for ${item.title}` : `Add ${item.title} to cart`;
   const add = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -250,14 +253,14 @@ export const BentoCard: React.FC<BentoCardProps> = ({
                 className="text-xs font-bold uppercase tracking-wider block mb-0.5"
                 style={{ color: "var(--brand-secondary-text)" }}
               >
-                from
+                {priceVaries ? "from" : ""}
               </span>
               <div className="flex items-baseline gap-1.5">
                 <span
                   className="font-heading font-black tabular-nums text-2xl sm:text-3xl leading-none"
                   style={{ color: "var(--brand-on-surface)" }}
                 >
-                  ₦{Number(item.basePrice).toLocaleString()}
+                  ₦{price.toLocaleString()}
                 </span>
                 {item.unit && (
                   <span
@@ -373,11 +376,16 @@ export const BentoCard: React.FC<BentoCardProps> = ({
 
           <div className="mt-auto pt-3 flex items-center justify-between">
             <div className="flex items-baseline gap-1">
+              {priceVaries && (
+                <span className="text-[10px] font-bold uppercase tracking-wider" style={{ color: "var(--brand-secondary-text)" }}>
+                  from
+                </span>
+              )}
               <span
                 className="font-heading font-black tabular-nums text-base sm:text-lg"
                 style={{ color: "var(--brand-on-surface)" }}
               >
-                ₦{Number(item.basePrice).toLocaleString()}
+                ₦{price.toLocaleString()}
               </span>
               {item.unit && (
                 <span
@@ -546,14 +554,14 @@ export const BentoCard: React.FC<BentoCardProps> = ({
                   className="text-[11px] font-medium block mb-0.5 uppercase tracking-wider"
                   style={{ color: "var(--brand-secondary-text)" }}
                 >
-                  from
+                  {priceVaries ? "from" : ""}
                 </span>
                 <div className="flex items-baseline gap-1">
                   <span
                     className="font-heading font-black tabular-nums leading-none text-lg"
                     style={{ color: "var(--brand-on-surface)" }}
                   >
-                    ₦{Number(item.basePrice).toLocaleString()}
+                    ₦{price.toLocaleString()}
                   </span>
                   {item.unit && (
                     <span

@@ -6,6 +6,7 @@ import { publishOrderEvent } from "./order-events";
 import { startOfBusinessDay } from "./branch-availability";
 import { chowdeckStatus, courierLabel, courierStepFor, knownPickupPoint, rideMinutes } from "./delivery-pricing";
 import { emailOrderConfirmed, emailOrderStatus } from "./order-emails";
+import { verifyGuestTrackingToken } from "./guest-access";
 
 async function emit(orderNumber: string, type: "order.paid" | "order.status" | "order.issue") {
   const o = await db.instantOrder.findUnique({
@@ -225,11 +226,15 @@ export async function syncCourier(orderId: string, opts: { force?: boolean } = {
   return db.instantOrder.findUnique({ where: { id: o.id } });
 }
 
-/** Returns a tracking snapshot only to the order's owner (or staff). */
-export async function getTrackingSnapshot(orderNumber: string, viewer: { id: string; role: Role }) {
+/**
+ * Returns a tracking snapshot only to the order's owner (or staff), or to a guest holding the order's signed link
+ * (`guestToken`): guests have no account to sign in to.
+ */
+export async function getTrackingSnapshot(orderNumber: string, viewer: { id: string; role: Role } | null, guestToken?: string | null) {
   const found = await db.instantOrder.findUnique({ where: { orderNumber }, select: { id: true, userId: true, courierReference: true } });
   if (!found) return null;
-  if (found.userId !== viewer.id && !STAFF.includes(viewer.role)) return null;
+  const isOwnerOrStaff = !!viewer && (found.userId === viewer.id || STAFF.includes(viewer.role));
+  if (!isOwnerOrStaff && !verifyGuestTrackingToken(orderNumber, guestToken)) return null;
   if (found.courierReference) await syncCourier(found.id);
 
   const o = await db.instantOrder.findUnique({

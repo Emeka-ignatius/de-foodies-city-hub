@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { PreorderDish } from "@/lib/preorder-service";
 import { naira } from "@/lib/whatsapp";
+import { startingPrice } from "@/lib/starting-price";
 
 export interface PickedMod {
   name: string;
@@ -26,6 +27,8 @@ export function DishCard({ dish, inTicket, onAdd }: Props) {
   const [flash, setFlash] = useState(0);
 
   const hasChoices = dish.groups.length > 0;
+  // The cheapest way to order it, not just the base price
+  const starting = startingPrice(dish.price, dish.groups.map((g) => ({ required: g.min > 0, options: g.options })));
 
   const mods: PickedMod[] = dish.groups.flatMap((g) =>
     (picked[g.id] ?? []).map((name) => ({ name, priceDelta: g.options.find((o) => o.name === name)?.priceDelta ?? 0 }))
@@ -117,8 +120,8 @@ export function DishCard({ dish, inTicket, onAdd }: Props) {
 
           <div className="mt-auto flex items-center justify-between gap-2">
             <span className="font-heading font-black text-base sm:text-lg tabular-nums whitespace-nowrap" style={{ color: "var(--brand-primary)" }}>
-              {hasChoices && dish.groups.some((g) => g.options.some((o) => o.priceDelta !== 0)) ? "from " : ""}
-              {naira(dish.price)}
+              {starting.from ? "from " : ""}
+              {naira(starting.price)}
             </span>
             <button
               type="button"

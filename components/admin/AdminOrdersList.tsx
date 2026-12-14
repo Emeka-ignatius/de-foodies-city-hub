@@ -180,6 +180,7 @@ const OrderRow: React.FC<{ o: AdminOrderRow; agents: Agent[]; run: <T>(call: () 
           {o.tableNumber ? ` · ${o.tableNumber}` : ""}
         </span>
         <span className="text-xs text-neutral-400 truncate">{o.customerName}</span>
+        {o.isGuest && <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-neutral-700 text-neutral-300">GUEST</span>}
         {o.fulfillmentType === "DELIVERY" && !final && (
           <span className="text-xs text-neutral-500">
             🛵{" "}
@@ -204,6 +205,16 @@ const OrderRow: React.FC<{ o: AdminOrderRow; agents: Agent[]; run: <T>(call: () 
             {o.customerPhone && <p className="text-neutral-400">{o.customerPhone}</p>}
             {o.customerEmail && <p className="text-neutral-400 break-all">{o.customerEmail}</p>}
             {o.address && <p className="mt-2 text-neutral-300">{o.address}</p>}
+            <p className="mt-2 text-xs text-neutral-500">
+              {o.isGuest ? "Ordered as a guest (no account). " : ""}
+              {o.marketingConsent ? (
+                <span className="font-bold text-emerald-300" data-testid="marketing-consent">
+                  ✓ OK to send deals by WhatsApp or email
+                </span>
+              ) : (
+                <span data-testid="marketing-consent">No marketing consent: don&apos;t send deals</span>
+              )}
+            </p>
 
             <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-500 mt-5 mb-2">Items</h3>
             <ul className="space-y-1">

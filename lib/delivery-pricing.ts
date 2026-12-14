@@ -34,7 +34,7 @@ export function isLiveDeliveryPricing(env: NodeJS.ProcessEnv = process.env): boo
   return !!googleKey(env) && !!chowdeckCreds(env);
 }
 
-function signingSecret(): string {
+export function signingSecret(): string {
   const s = process.env.AUTH_SECRET || process.env.BETTER_AUTH_SECRET;
   if (s) return s;
   if (process.env.NODE_ENV === "production") throw new Error("AUTH_SECRET is not set");

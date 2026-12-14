@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import { quoteDeliveryAction, searchDeliveryAddressAction } from "@/actions/delivery";
 import { naira } from "@/lib/whatsapp";
 import type { CourierChoice, CourierId } from "@/lib/delivery-pricing";
+import { tokenAlive } from "@/lib/delivery-token"; // our signed tokens carry their own expiry; an expired one is refused at checkout, so don't reuse it
 
 export interface LocatedAddress {
   /** Signed map point (or standard-fee pass) to send with the order */
@@ -32,16 +33,6 @@ const CACHE_KEY = "df-address-search";
 type Option = { label: string; token: string };
 
 const normalise = (q: string) => q.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-
-/** Our signed tokens carry their own expiry; an expired one would be refused at checkout, so don't reuse it. */
-function tokenAlive(token: string): boolean {
-  try {
-    const body = JSON.parse(atob(token.split(".")[0].replace(/-/g, "+").replace(/_/g, "/")));
-    return typeof body.exp === "number" && body.exp - Date.now() > 10 * 60 * 1000;
-  } catch {
-    return false;
-  }
-}
 
 function readCache(): Record<string, Option[]> {
   try {
@@ -75,6 +66,8 @@ interface Props {
   located: LocatedAddress | null;
   onLocated: (l: LocatedAddress | null) => void;
   inputRef?: React.Ref<HTMLInputElement>;
+  /** Lets a <label htmlFor> point at the input */
+  inputId?: string;
   /** Lets a parent's own button (the phone's main button) run the search */
   searchRef?: React.MutableRefObject<(() => void) | null>;
   placeholder?: string;
@@ -91,7 +84,8 @@ interface Props {
  * (distance bands) for that exact place, and the customer picks who delivers.
  * Editing the address afterwards clears the fee, so the price always matches what the rider will be sent to.
  */
-export function AddressSearch({ value, onChange, located, onLocated, inputRef, searchRef, placeholder, inputClassName, inputStyle, buttonStyle, tone }: Props) {
+export function AddressSearch({ value, onChange, located, onLocated, inputRef, inputId, searchRef, placeholder, inputClassName, inputStyle, buttonStyle, tone }: Props) {
+  const radioName = `delivery-courier-${useId()}`; // several of these can be on one page (cart and checkout)
   const [busy, setBusy] = useState<"search" | "quote" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [options, setOptions] = useState<Option[] | null>(null);
@@ -150,6 +144,7 @@ export function AddressSearch({ value, onChange, located, onLocated, inputRef, s
       <div className="mt-1 flex gap-2">
         <input
           ref={inputRef}
+          id={inputId}
           value={value}
           onChange={(e) => {
             onChange(e.target.value);
@@ -241,7 +236,7 @@ export function AddressSearch({ value, onChange, located, onLocated, inputRef, s
                         <span className="flex items-center gap-2">
                           <input
                             type="radio"
-                            name="delivery-courier"
+                            name={radioName}
                             checked={on}
                             onChange={() => onLocated(withCourier(located, c.id))}
                             style={{ accentColor: tone.accent }}

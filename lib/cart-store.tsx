@@ -13,6 +13,17 @@ import React, {
   useMemo,
 } from "react";
 import { ICartItem, ICartState, ISelectedModifier } from "./types";
+import type { LocatedAddress } from "@/components/delivery/AddressSearch";
+import { tokenAlive } from "./delivery-token";
+
+/** Where the order is going, kept with the cart so the price shown in the cart is the one checkout starts from. */
+export interface DeliveryDraft {
+  address: string;
+  /** Set once the address has been searched and priced */
+  located: LocatedAddress | null;
+}
+
+const EMPTY_DELIVERY: DeliveryDraft = { address: "", located: null };
 
 // ─── Types ────────────────────────────────────────────────────
 
@@ -149,6 +160,9 @@ interface CartContextValue {
   closeCart: () => void;
   toggleCart: () => void;
   clearCart: () => void;
+  delivery: DeliveryDraft;
+  setDeliveryAddress: (address: string) => void;
+  setDeliveryLocation: (located: LocatedAddress | null) => void;
 }
 
 const CartContext = createContext<CartContextValue | null>(null);
@@ -162,6 +176,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
     isOpen: false,
   });
   const [isHydrated, setIsHydrated] = React.useState(false);
+  const [delivery, setDelivery] = React.useState<DeliveryDraft>(EMPTY_DELIVERY);
 
   React.useEffect(() => {
     try {
@@ -171,6 +186,18 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
         if (Array.isArray(parsed) && parsed.length > 0) {
           dispatch({ type: "HYDRATE_CART", payload: parsed });
         }
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+    try {
+      const d = JSON.parse(localStorage.getItem("df_delivery") ?? "null");
+      if (d && typeof d.address === "string") {
+        // The priced point expires (it is signed for a few hours): keep the typed address, drop a stale price.
+        const located = d.located && tokenAlive(d.located.token) ? d.located : null;
+        // Restoring from storage has to wait until after mount (the server render can't know it)
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setDelivery({ address: d.address.slice(0, 200), located });
       }
     } catch {
       // Ignore storage read errors
@@ -187,6 +214,20 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     }
   }, [state.items, isHydrated]);
+
+  React.useEffect(() => {
+    if (isHydrated) {
+      try {
+        localStorage.setItem("df_delivery", JSON.stringify(delivery));
+      } catch {
+        // Ignore storage write errors
+      }
+    }
+  }, [delivery, isHydrated]);
+
+  // Editing the address clears its price, so the fee shown always belongs to the address shown.
+  const setDeliveryAddress = useCallback((address: string) => setDelivery((d) => ({ address, located: d.located && address === d.address ? d.located : null })), []);
+  const setDeliveryLocation = useCallback((located: LocatedAddress | null) => setDelivery((d) => ({ ...d, located })), []);
 
 
   const itemCount = useMemo(
@@ -236,6 +277,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
       closeCart,
       toggleCart,
       clearCart,
+      delivery,
+      setDeliveryAddress,
+      setDeliveryLocation,
     }),
     [
       state.items,
@@ -250,6 +294,9 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
       closeCart,
       toggleCart,
       clearCart,
+      delivery,
+      setDeliveryAddress,
+      setDeliveryLocation,
     ],
   );
 
