@@ -4,6 +4,8 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { TrackingClient } from "@/components/tracking/TrackingClient";
+import { ReferralCard } from "@/components/tracking/ReferralCard";
+import { myReferrals } from "@/lib/referral-service";
 import { getTrackingSnapshot, listMyOrders } from "@/lib/order-service";
 import type { ITrackingOrderSnapshot } from "@/lib/types";
 
@@ -45,12 +47,13 @@ export default async function OrderTrackingPage({
     );
   }
 
-  const orders = await listMyOrders(session!.user.id);
+  const [orders, referrals] = await Promise.all([listMyOrders(session!.user.id), myReferrals(session!.user)]);
   return (
     <div className="max-w-2xl mx-auto px-4 py-12">
       <h1 className="font-heading font-bold text-3xl mb-6" style={{ color: "var(--brand-on-surface)" }}>
         My Orders
       </h1>
+      <ReferralCard offer={referrals.offer} rewards={referrals.rewards} />
       {orders.length === 0 ? (
         <p style={{ color: "var(--brand-secondary-text)" }}>
           No orders yet. <Link href="/" className="underline">Browse the menu</Link>

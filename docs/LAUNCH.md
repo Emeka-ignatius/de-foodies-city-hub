@@ -54,6 +54,16 @@ No settings needed. Delivery and pickup orders pay for packs; dine-in never does
 - Change any dish in `/admin/catalog` → edit → "Takeaway pack charge per portion" (empty = automatic, 0 = no pack).
 - Packs are shown as their own line and are not taxed (VAT is on the food). The rule lives in `constants/pricing.ts`.
 
+### Marketing: analytics, promo codes, referrals
+
+No env vars needed. Everything is under `/admin/marketing`.
+
+- **Where orders come from:** paid orders and food sales by source and campaign. Make the links you post with **Make a link to post**; untagged WhatsApp links count as "Direct / unknown". Tracking starts with the first order after this is deployed.
+- **Visitor numbers:** Vercel → project → **Analytics** → Enable, then redeploy. No cookies. Staff pages, tracking tokens and codes are removed before anything is sent (`lib/page-view.ts`).
+- **Promo codes:** created by an admin. Percent or naira off the food only (VAT is charged on what's left; packs and delivery stay full price), never more than 90% of the food. Limits count paid orders; an unpaid order holds its use for 30 minutes. A customer is recognised by account, email or phone. A customer's older unpaid order with a code is cancelled when they order again; if it gets paid anyway, the automatic refund applies.
+- **Referrals:** **off until you turn them on.** The friend's first order is cheaper; the customer is emailed a one-time code when that order is marked delivered.
+- A link ending in `?code=JOLLOF10` applies the code at checkout by itself.
+
 ## 2. Set up the live database (once)
 
 ```

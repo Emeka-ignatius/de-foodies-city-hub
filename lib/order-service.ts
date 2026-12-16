@@ -7,6 +7,7 @@ import { startOfBusinessDay } from "./branch-availability";
 import { chowdeckStatus, courierLabel, courierStepFor, knownPickupPoint, rideMinutes } from "./delivery-pricing";
 import { emailOrderConfirmed, emailOrderStatus } from "./order-emails";
 import { verifyGuestTrackingToken } from "./guest-access";
+import { rewardReferrer } from "./referral-service";
 import { prepWindowLeft, prepWindowText } from "./prep-time";
 
 async function emit(orderNumber: string, type: "order.paid" | "order.status" | "order.issue") {
@@ -43,12 +44,12 @@ export async function markOrderPaid(opts: {
 }) {
   const order = await db.instantOrder.findUnique({
     where: { orderNumber: opts.orderNumber },
-    select: { id: true, totalAmount: true, fulfillmentType: true, deliveryFee: true, packFee: true, isPreorder: true, preorderHold: true },
+    select: { id: true, totalAmount: true, fulfillmentType: true, deliveryFee: true, packFee: true, discount: true, isPreorder: true, preorderHold: true },
   });
   if (!order) throw new Error(`Order ${opts.orderNumber} not found`);
 
   if (opts.paidKobo !== undefined) {
-    const expected = computePayable(order.totalAmount.toString(), order.fulfillmentType, order.deliveryFee, order.packFee).totalKobo;
+    const expected = computePayable(order.totalAmount.toString(), order.fulfillmentType, order.deliveryFee, order.packFee, order.discount).totalKobo;
     if (opts.paidKobo !== expected) {
       throw new Error("Paid amount does not match order total");
     }
@@ -135,6 +136,7 @@ export async function changeOrderStatus(opts: {
   });
   await emit(order.orderNumber, "order.status");
   await emailOrderStatus(order.id, opts.to);
+  if (opts.to === FulfillmentStatus.DELIVERED) await rewardReferrer(order.id);
   return { orderNumber: order.orderNumber, status: opts.to };
 }
 
@@ -222,6 +224,7 @@ export async function syncCourier(orderId: string, opts: { force?: boolean } = {
       await db.orderStatusHistory.create({ data: { orderId: o.id, status: to, note: `Chowdeck: ${courierLabel(news.status)}` } });
       await emit(o.orderNumber, "order.status");
       await emailOrderStatus(o.id, to);
+      if (to === FulfillmentStatus.DELIVERED) await rewardReferrer(o.id);
     }
   }
   return db.instantOrder.findUnique({ where: { id: o.id } });
@@ -253,7 +256,7 @@ export async function getTrackingSnapshot(orderNumber: string, viewer: { id: str
   const step = STATUS_TO_STEP[o.status];
   const inKitchen = step === "confirmed" || step === "preparing";
 
-  let pay = computePayable(o.totalAmount.toString(), o.fulfillmentType, o.deliveryFee, o.packFee);
+  let pay = computePayable(o.totalAmount.toString(), o.fulfillmentType, o.deliveryFee, o.packFee, o.discount);
   if (o.subscriptionCycleId) {
     // Meal-prep deliveries are priced from the subscription's frozen prices: no menu tax on top.
     const cycle = await db.subscriptionCycle.findUnique({
@@ -262,7 +265,7 @@ export async function getTrackingSnapshot(orderNumber: string, viewer: { id: str
     });
     const fee = Number(cycle?.subscription.deliveryFeeSnapshot ?? 0);
     const total = Number(o.totalAmount);
-    pay = { subtotal: (total - fee).toFixed(2), packFee: "0.00", deliveryFee: fee.toFixed(2), tax: "0.00", total: total.toFixed(2), totalKobo: Math.round(total * 100) };
+    pay = { subtotal: (total - fee).toFixed(2), discount: "0.00", packFee: "0.00", deliveryFee: fee.toFixed(2), tax: "0.00", total: total.toFixed(2), totalKobo: Math.round(total * 100) };
   }
 
   return {
@@ -310,6 +313,8 @@ export async function getTrackingSnapshot(orderNumber: string, viewer: { id: str
     subtotal: Number(pay.subtotal),
     deliveryFee: Number(pay.deliveryFee),
     packFee: Number(pay.packFee),
+    discount: Number(pay.discount),
+    promoCode: o.promoCode ?? undefined,
     taxAndFees: Number(pay.tax),
     total: Number(pay.total),
   };
@@ -419,7 +424,7 @@ export async function listOrdersWithIssues() {
   }));
 }
 
-/** Headline numbers for the admin overview. Sales = items subtotal of paid, non-cancelled orders. */
+/** Headline numbers for the admin overview. Sales = food on paid, non-cancelled orders, after promo discounts. */
 export async function getOverviewStats() {
   // "Today" means today in Lagos, not the server's clock (which is UTC on most hosts).
   const start = startOfBusinessDay();
@@ -432,7 +437,7 @@ export async function getOverviewStats() {
         createdAt: { gte: start },
       },
       _count: true,
-      _sum: { totalAmount: true },
+      _sum: { totalAmount: true, discount: true },
     }),
     db.instantOrder.count({
       where: { paymentStatus: PaymentStatus.PAID, status: { in: ACTIVE_STATUSES }, preorderHold: false },
@@ -446,7 +451,7 @@ export async function getOverviewStats() {
 
   return {
     ordersToday: today._count,
-    revenueToday: (today._sum.totalAmount ?? 0).toString(),
+    revenueToday: String(Number(today._sum.totalAmount ?? 0) - Number(today._sum.discount ?? 0)),
     activeOrders: active,
     byStatus: Object.fromEntries(byStatus.map((r) => [r.status, r._count])) as Record<string, number>,
   };

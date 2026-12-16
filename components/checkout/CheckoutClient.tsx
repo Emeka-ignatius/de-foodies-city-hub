@@ -17,6 +17,9 @@ import {
 import { PaymentPanel } from "./PaymentPanel";
 import { CustomerDetails, type CustomerData, type CustomerErrors } from "./CustomerDetails";
 import { SaveDetailsCard } from "./SaveDetailsCard";
+import { PromoField } from "./PromoField";
+import { usePromo } from "@/hooks/use-promo";
+import { currentVisit } from "@/lib/visit-store";
 import { PaymentFailedBanner, type CheckoutNoticeData } from "./PaymentFailedBanner";
 import { openPaystackModal } from "@/lib/paystack";
 import { validateCustomer } from "@/lib/checkout-validation";
@@ -55,6 +58,7 @@ export const CheckoutClient: React.FC<{
     email: account?.email ?? "",
     marketing: false, // opt-in: never ticked for them
   });
+  const promo = usePromo({ food: subtotal, email: account?.email ?? customer.email, phone: customer.phone });
   const [customerErrors, setCustomerErrors] = useState<CustomerErrors>({});
   const [tables, setTables] = useState<TableOption[] | null>(null);
 
@@ -181,6 +185,8 @@ export const CheckoutClient: React.FC<{
         guestEmail: customer.email.trim() || undefined,
         guestPhone: customer.phone.trim() || undefined,
         marketingConsent: customer.marketing,
+        promoCode: promo.discount > 0 ? promo.applied?.code : undefined,
+        visit: currentVisit(),
         items: items.map((item) => ({
           menuItemId: item.menuItemId,
           quantity: item.quantity,
@@ -203,6 +209,9 @@ export const CheckoutClient: React.FC<{
         } else if (result.code === "ADDRESS_NOT_LOCATED") {
           setFulfillment((f) => ({ ...f, location: null }));
           setNotice({ kind: "warning", title: "Search your address again", message: `${result.message} You haven't been charged.` });
+        } else if (result.code === "PROMO_INVALID") {
+          promo.reject(result.message);
+          setNotice({ kind: "warning", title: "Your code wasn't applied", message: `${result.message} We've taken it off, so check the new total before you pay. You haven't been charged.` });
         } else if (result.code === "INVALID_ORDER") {
           setNotice({ kind: "error", title: "Check your order details", message: result.message });
         } else if (result.code === "RATE_LIMITED" || result.code === "FULFILLMENT_UNAVAILABLE") {
@@ -269,6 +278,7 @@ export const CheckoutClient: React.FC<{
               router.push(created.trackPath);
             }
             clearCart();
+            promo.done();
           } catch (err) {
             console.error("Paystack verification error:", err);
             setNotice({
@@ -563,6 +573,8 @@ export const CheckoutClient: React.FC<{
             subtotal={subtotal}
             deliveryFee={deliveryFee}
             packFee={packFee}
+            discount={promo.discount}
+            promoField={<PromoField promo={promo} />}
             deliveryPending={deliveryPending}
             isProcessing={isProcessing}
             disabled={items.length === 0}

@@ -230,6 +230,17 @@ model InstantOrder {
   deliveryLng         Float?
   /// Takeaway packs charged on this order. Null on orders from before packs were charged.
   packFee             Decimal?             @db.Decimal(10, 2)
+  /// Promo or referral code used. The code and the amount are copied here, so editing a code never changes old orders.
+  promoCodeId         String?
+  promo               PromoCode?           @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+  promoCode           String?
+  /// Naira taken off the food. Null = no code. `totalAmount` stays the food before the discount.
+  discount            Decimal?             @db.Decimal(10, 2)
+  /// Where the customer came from (lib/attribution.ts). Null on orders from before tracking.
+  trafficSource       String?
+  trafficMedium       String?
+  trafficCampaign     String?
+  landingPage         String?
   /// Who the customer chose to deliver: "chowdeck" or "own" (our rider). Null = standard fee, staff decide.
   deliveryCourier     String?
   /// Chowdeck booking: their delivery reference and last known status
@@ -248,6 +259,79 @@ model InstantOrder {
   @@index([isPreorder, paymentStatus])
   /// Finding a guest's earlier orders when they sign up
   @@index([guestEmail])
+  /// Counting how often a promo code was used, and finding a customer's earlier orders by phone
+  @@index([promoCodeId, paymentStatus])
+  @@index([guestPhone])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Promo & referral codes
+// ─────────────────────────────────────────────────────────────
+
+enum PromoKind {
+  /// Created by an admin
+  PROMO
+  /// A customer's own code to share with friends. Its amounts come from ReferralSettings.
+  REFERRAL
+  /// One-time thank-you for a customer whose friend ordered
+  REWARD
+}
+
+enum DiscountType {
+  PERCENT
+  FIXED
+}
+
+model PromoCode {
+  id             String         @id @default(cuid())
+  /// Always capitals, no spaces
+  code           String         @unique
+  kind           PromoKind      @default(PROMO)
+  /// For the admin only, e.g. "Instagram December push"
+  note           String?
+  discountType   DiscountType
+  /// Percent (10 = 10%) or naira
+  value          Decimal        @db.Decimal(10, 2)
+  /// Percent codes: the most one order can save
+  maxDiscount    Decimal?       @db.Decimal(10, 2)
+  /// The food must come to at least this much
+  minOrder       Decimal?       @db.Decimal(10, 2)
+  startsAt       DateTime?
+  endsAt         DateTime?
+  /// Null = no limit
+  maxUses        Int?
+  perCustomer    Int?           @default(1)
+  firstOrderOnly Boolean        @default(false)
+  isActive       Boolean        @default(true)
+  /// REFERRAL and REWARD: the customer it belongs to (lowercase email, so guests have one too)
+  ownerEmail     String?
+  /// Stops duplicates: "referral:<email>" (one code per customer) or "reward:<orderId>" (one reward per friend's order)
+  ownerKey       String?        @unique
+  createdById    String?
+  /// Touched inside the order transaction, which also locks the row so two orders can't both take the last use
+  lastUsedAt     DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  orders         InstantOrder[]
+
+  @@index([kind, createdAt])
+  @@index([ownerEmail])
+}
+
+/// One row ("default"): what the referral offer is worth. Off until an admin turns it on.
+model ReferralSettings {
+  id           String   @id @default("default")
+  enabled      Boolean  @default(false)
+  /// Naira off the friend's first order
+  friendAmount Int      @default(500)
+  /// Naira off the next order of the customer who shared
+  rewardAmount Int      @default(500)
+  /// Both need food worth at least this much
+  minOrder     Int      @default(3000)
+  /// How long the thank-you code lasts
+  rewardDays   Int      @default(60)
+  updatedById  String?
+  updatedAt    DateTime @updatedAt
 }
 
 /// Someone who showed interest on the coming-soon page: saved the moment they give a name and WhatsApp number,

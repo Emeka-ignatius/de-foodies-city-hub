@@ -235,6 +235,8 @@ export async function createPreorder(input: PreorderInput) {
         guestPhone: whatsapp,
         guestEmail: receiptEmail(whatsapp, data.email),
         items: data.items,
+        promoCode: data.promoCode,
+        visit: data.visit,
       },
       { preorder: { area } }
     );
@@ -267,6 +269,9 @@ export async function createPreorder(input: PreorderInput) {
     totalKobo: created.payable.totalKobo,
     deliveryFee: Number(created.payable.deliveryFee),
     packFee: Number(created.payable.packFee),
+    discount: Number(created.payable.discount),
+    tax: Number(created.payable.tax),
+    total: Number(created.payable.total),
     deliveryCourier: created.deliveryCourier,
     email: receiptEmail(whatsapp, data.email),
     whatsapp,

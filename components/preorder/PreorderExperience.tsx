@@ -18,6 +18,9 @@ import { AddressSearch, type LocatedAddress } from "@/components/delivery/Addres
 import { useTicketDrawer } from "./useTicketDrawer";
 import { packCharge } from "@/constants/pricing";
 import { openPaystackModal } from "@/lib/paystack";
+import { PromoField } from "@/components/checkout/PromoField";
+import { usePromo } from "@/hooks/use-promo";
+import { currentVisit } from "@/lib/visit-store";
 import {
   confirmPreorderPaymentAction,
   createPreorderAction,
@@ -140,6 +143,7 @@ export function PreorderExperience(props: Props) {
   const [paid, setPaid] = useState<{
     lines: Line[];
     sub: number;
+    discount: number;
     tax: number;
     packs: number;
     delivery: number;
@@ -197,14 +201,16 @@ export function PreorderExperience(props: Props) {
   }, [lines, name, whatsapp, address, area, email, phase]);
 
   const sub = lines.reduce((n, l) => n + l.unit * l.qty, 0);
-  const tax = Math.round(sub * taxRate * 100) / 100;
+  const promo = usePromo({ food: sub, email, phone: whatsapp });
+  const discount = promo.discount;
+  const tax = Math.round((sub - discount) * taxRate * 100) / 100;
   // Priced for this address (Chowdeck or our rider) once it's been searched; nothing is added until then.
   const delivery = lines.length && located ? located.feeNaira : 0;
   // Takeaway packs: meals have their own, loose items share one (the server works it out again).
   const packs = packCharge(lines.map((l) => ({ pack: menu.find((d) => d.id === l.dishId)?.pack ?? null, quantity: l.qty })), "DELIVERY");
-  const total = sub + tax + packs + delivery;
+  const total = sub - discount + tax + packs + delivery;
   // Once paid, the ticket shows a frozen copy, so tapping "Add" on the menu can't change a paid ticket.
-  const view = paid ?? { lines, sub, tax, packs, delivery, total };
+  const view = paid ?? { lines, sub, discount, tax, packs, delivery, total };
   const shownTotal = useCountUp(view.total);
   const count = lines.reduce((n, l) => n + l.qty, 0);
 
@@ -291,10 +297,14 @@ export function PreorderExperience(props: Props) {
       deliveryCourier: located?.courier ?? undefined,
       email: email.trim() || undefined,
       items: toItems(lines),
+      promoCode: discount > 0 ? promo.applied?.code : undefined,
+      visit: currentVisit(),
     }).catch(() => null);
 
     if (!created || !created.ok) {
       setPhase("build");
+      // The code may have just run out: check it again, so the next try isn't stopped by it.
+      if (discount > 0) promo.recheck();
       setNotice({
         kind: "error",
         title: "We couldn't start your order",
@@ -307,7 +317,7 @@ export function PreorderExperience(props: Props) {
     // The fee is quoted again when the order is made; charge (and show) exactly what the server worked out.
     const chargedDelivery = o.deliveryFee;
     const chargedPacks = o.packFee;
-    const chargedTotal = sub + tax + chargedPacks + chargedDelivery;
+    const chargedTotal = o.total;
     if (located && (chargedDelivery !== located.feeNaira || o.deliveryCourier !== located.courier)) {
       setLocated({ ...located, feeNaira: chargedDelivery, courier: o.deliveryCourier });
     }
@@ -324,8 +334,9 @@ export function PreorderExperience(props: Props) {
           try {
             const r = await confirmPreorderPaymentAction(reference);
             if (r.success) {
-              setPaid({ lines, sub, tax, packs: chargedPacks, delivery: chargedDelivery, total: chargedTotal });
+              setPaid({ lines, sub, discount: o.discount, tax: o.tax, packs: chargedPacks, delivery: chargedDelivery, total: chargedTotal });
               setLines([]);
+              promo.done();
               setReceipt(r.receipt);
               setPhase("done");
               try {
@@ -732,6 +743,7 @@ export function PreorderExperience(props: Props) {
                   <Perf />
                   <dl className="space-y-1 text-sm">
                     <Row label="Food" value={naira(view.sub)} />
+                    {view.discount > 0 && <Row label="Discount" value={`−${naira(view.discount)}`} />}
                     {view.packs > 0 && <Row label="Takeaway packs" value={naira(view.packs)} />}
                     <Row label="VAT 7.5%" value={naira(view.tax)} />
                     <Row label="Delivery" value={paid || located ? naira(view.delivery) : "Search address"} />
@@ -864,6 +876,8 @@ export function PreorderExperience(props: Props) {
                       )}
                     </div>
                   )}
+
+                  {contactOk && <PromoField promo={promo} inputClassName={inputClass} tone={{ ink: INK, muted: INK_SOFT, error: "#9B1111", good: "#2F5D1E" }} />}
 
                   {noticeBox && <div className="hidden lg:block">{noticeBox}</div>}
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { OrderItemSchema } from "./orders";
+import { OrderItemSchema, VisitSchema } from "./orders";
 
 const name = z.string().trim().min(2, "Please tell us your name").max(80);
 const whatsapp = z.string().trim().min(7, "Please enter your WhatsApp number").max(25);
@@ -23,6 +23,10 @@ export const PreorderInputSchema = z.object({
   deliveryCourier: z.enum(["chowdeck", "own"]).optional(),
   /** Optional: only used for Paystack's receipt. When empty we generate one behind the scenes. */
   email: z.union([z.literal(""), z.string().trim().email("That email doesn't look right")]).optional(),
+  /** Promo or referral code. Checked and priced again on the server. */
+  promoCode: z.string().trim().max(40).optional(),
+  /** Where the customer came from: for the marketing report only, cleaned by lib/attribution.ts */
+  visit: VisitSchema,
   items: z.array(OrderItemSchema).min(1, "Add something to your ticket first").max(40),
 });
 

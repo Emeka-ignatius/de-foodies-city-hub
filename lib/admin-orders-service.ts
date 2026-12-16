@@ -7,6 +7,7 @@ import { emailOrderCancelled } from "./order-emails";
 import { startOfBusinessDay } from "./branch-availability";
 import { AddressLookupError, bookChowdeck, courierLabel, CourierError, deliveryChoices, geocodeAddress } from "./delivery-pricing";
 import { businessFacts } from "./seo";
+import { sourceLabel } from "./attribution";
 
 const PAGE_SIZE = 25;
 
@@ -153,6 +154,10 @@ function toRow(o: OrderWithDetail, now: Date) {
     courierStatus: o.courierStatus,
     /** "chowdeck" | "own" | null: who the customer chose at checkout */
     deliveryCourier: o.deliveryCourier,
+    discount: o.discount != null ? Number(o.discount) : 0,
+    promoCode: o.promoCode,
+    /** "Instagram · december-jollof"; null on orders from before tracking */
+    source: o.trafficSource ? [sourceLabel(o.trafficSource), o.trafficCampaign].filter(Boolean).join(" · ") : null,
     tableNumber: o.tableNumber,
     assignedAgentId: o.assignedAgentId,
     assignedAgentName: o.assignedAgent?.name ?? null,

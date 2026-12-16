@@ -126,6 +126,9 @@ export interface ITrackingOrderSnapshot {
   deliveryFee: number;
   /** Takeaway packs (0 for dine-in and older orders) */
   packFee?: number;
+  /** Taken off the food by a promo or referral code */
+  discount?: number;
+  promoCode?: string;
   taxAndFees: number;
   total: number;
 }

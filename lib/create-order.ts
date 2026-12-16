@@ -12,6 +12,8 @@ import { isLiveDeliveryPricing, priceDelivery, verifyLocation } from "./delivery
 import { resolveOrderContact } from "./order-contact";
 import { guestTrackingToken, trackingPath } from "./guest-access";
 import { hit, LIMITS } from "./rate-limit";
+import { claimPromo } from "./promo-service";
+import { orderAttribution } from "./attribution";
 
 /**
  * Extra settings for orders that do not come through the normal checkout.
@@ -220,6 +222,14 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
       }),
       validated.fulfillmentType
     );
+    // Promo or referral code: checked here, against the real food total, whatever the browser showed.
+    const promo = validated.promoCode
+      ? await claimPromo(tx, {
+          code: validated.promoCode,
+          food: Number(totalAmount),
+          customer: { userId: validated.userId, email: validated.guestEmail, phone: validated.guestPhone },
+        })
+      : null;
     const orderNumber = newOrderNumber();
 
     // 4. Create InstantOrder with initial status AWAITING_PAYMENT and PENDING paymentStatus
@@ -240,6 +250,8 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
         status: FulfillmentStatus.AWAITING_PAYMENT,
         totalAmount,
         packFee,
+        ...(promo ? { promoCodeId: promo.id, promoCode: promo.code, discount: promo.discount } : {}),
+        ...orderAttribution(validated.visit),
         ...(delivery
           ? {
               deliveryFee: delivery.feeNaira,
@@ -288,7 +300,7 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
       });
     }
 
-    const payable = computePayable(totalAmount, validated.fulfillmentType, delivery?.feeNaira, packFee);
+    const payable = computePayable(totalAmount, validated.fulfillmentType, delivery?.feeNaira, packFee, promo?.discount);
 
     return {
       orderId: order.id,
