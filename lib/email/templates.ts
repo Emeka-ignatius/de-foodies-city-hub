@@ -25,6 +25,9 @@ export interface EmailOrder {
   fulfillmentType: FulfillmentKind;
   items: EmailOrderItem[];
   subtotal: number;
+  /** Taken off the food by a promo or referral code */
+  discount?: number;
+  promoCode?: string | null;
   tax: number;
   /** Takeaway packs (0 for dine-in and older orders) */
   packFee: number;
@@ -146,6 +149,8 @@ function stepper(kind: FulfillmentKind, status: string, onAmber = false) {
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed"><tr>${cells}</tr></table>`;
 }
 
+const discountLabel = (o: EmailOrder) => (o.promoCode ? `Discount (${o.promoCode})` : "Discount");
+
 function receipt(o: EmailOrder, title = "Order receipt") {
   const count = o.items.reduce((n, i) => n + i.quantity, 0);
   const rows = o.items
@@ -168,6 +173,7 @@ function receipt(o: EmailOrder, title = "Order receipt") {
     <div style="height:1px;background:${C.border};margin:8px 0"></div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
       ${line("Subtotal", naira(o.subtotal))}
+      ${o.discount ? line(esc(discountLabel(o)), `−${naira(o.discount)}`) : ""}
       ${o.packFee > 0 ? line("Takeaway packs", naira(o.packFee)) : ""}
       ${line("VAT (7.5%)", naira(o.tax))}
       ${o.fulfillmentType === "DELIVERY" ? line("Delivery", naira(o.deliveryFee)) : ""}
@@ -312,7 +318,7 @@ export function orderConfirmedEmail(site: Site, o: EmailOrder, opts: { firstOrde
         ? `Your first De-Foodies order is confirmed (#${o.orderNumber})`
         : `Order #${o.orderNumber} confirmed: we're on it`,
     html,
-    text: `${title}\n\n${lead}\n\nOrder #${o.orderNumber}\n${itemsText(o)}\nSubtotal: ${naira(o.subtotal)}${o.packFee > 0 ? `\nTakeaway packs: ${naira(o.packFee)}` : ""}\nVAT: ${naira(o.tax)}${
+    text: `${title}\n\n${lead}\n\nOrder #${o.orderNumber}\n${itemsText(o)}\nSubtotal: ${naira(o.subtotal)}${o.discount ? `\n${discountLabel(o)}: −${naira(o.discount)}` : ""}${o.packFee > 0 ? `\nTakeaway packs: ${naira(o.packFee)}` : ""}\nVAT: ${naira(o.tax)}${
       o.fulfillmentType === "DELIVERY" ? `\nDelivery: ${naira(o.deliveryFee)}` : ""
     }\nTotal paid: ${naira(o.total)}${o.trackUrl ? `\n\nTrack your order: ${o.trackUrl}` : ""}${footerText(site)}`,
   };
@@ -425,7 +431,28 @@ export function orderStatusEmail(site: Site, o: EmailOrder, status: UpdateStatus
 
 // ───────────────────────────── 4. thank you ─────────────────────────────
 
-export function orderDeliveredEmail(site: Site, o: EmailOrder, opts: { deliveredAt: Date; reviewUrl: string | null }): Rendered {
+/** The "give ₦500, get ₦500" offer shown under a thank-you email */
+export interface EmailReferral {
+  code: string;
+  link: string;
+  friendAmount: number;
+  rewardAmount: number;
+  minOrder: number;
+}
+
+const codeChip = (code: string) =>
+  `<p style="margin:14px 0;text-align:center"><span style="display:inline-block;padding:12px 22px;border:2px dashed ${C.amber};border-radius:12px;font-family:${HEAD};font-size:24px;font-weight:800;letter-spacing:3px;color:${C.amber}">${esc(code)}</span></p>`;
+
+function referralBox(r: EmailReferral) {
+  const share = `https://wa.me/?text=${encodeURIComponent(`I order my food from De-Foodies City Hub. Get ${naira(r.friendAmount)} off your first order with my code ${r.code}: ${r.link}`)}`;
+  return section(
+    box(`<p style="margin:0;text-align:center;font-family:${HEAD};font-size:22px;font-weight:700;color:${C.text}">Give ${naira(r.friendAmount)}, get ${naira(r.rewardAmount)}</p>
+      <p style="margin:6px 0 0;text-align:center;font-family:${BODY};font-size:14px;line-height:1.6;color:${C.muted}">Your friend gets ${naira(r.friendAmount)} off their first order${r.minOrder ? ` of ${naira(r.minOrder)} or more` : ""}. When it's delivered, we send you ${naira(r.rewardAmount)} off your next one.</p>
+      ${codeChip(r.code)}${button(share, "Share on WhatsApp", false)}`)
+  );
+}
+
+export function orderDeliveredEmail(site: Site, o: EmailOrder, opts: { deliveredAt: Date; reviewUrl: string | null; referral?: EmailReferral | null }): Rendered {
   const name = firstName(o.customerName);
   const verb = o.fulfillmentType === "DELIVERY" ? "delivered" : o.fulfillmentType === "PICKUP" ? "collected" : "served";
   const when = opts.deliveredAt.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Africa/Lagos" });
@@ -457,6 +484,7 @@ export function orderDeliveredEmail(site: Site, o: EmailOrder, opts: { delivered
           }</p>
           <p style="margin:0;text-align:center">${stars}</p>`)
       )}
+      ${opts.referral ? referralBox(opts.referral) : ""}
       ${section(`${button(site.url, "Order again")}${gap(8)}`)}`,
   });
   return {
@@ -464,7 +492,26 @@ export function orderDeliveredEmail(site: Site, o: EmailOrder, opts: { delivered
     html,
     text: `Thank you, ${name}!\n\nYour order #${o.orderNumber} was ${verb} at ${when}. Total paid: ${naira(o.total)}.\n\nHow was your meal? ${
       opts.reviewUrl ? `Leave us a quick review: ${opts.reviewUrl}` : "Tell us on WhatsApp."
-    }\n\nOrder again: ${site.url}${footerText(site)}`,
+    }${opts.referral ? `\n\nGive ${naira(opts.referral.friendAmount)}, get ${naira(opts.referral.rewardAmount)}: share your code ${opts.referral.code} with a friend. ${opts.referral.link}` : ""}\n\nOrder again: ${site.url}${footerText(site)}`,
+  };
+}
+
+// ───────────────────────────── referral reward ─────────────────────────────
+
+/** Sent when a friend's first order is delivered. Never names the friend: who orders what is their business. */
+export function referralRewardEmail(site: Site, r: { code: string; amount: number; minOrder: number; endsAt: Date }): Rendered {
+  const until = r.endsAt.toLocaleDateString("en-NG", { day: "numeric", month: "long", year: "numeric", timeZone: "Africa/Lagos" });
+  const terms = `${r.minOrder ? `On food worth ${naira(r.minOrder)} or more. ` : ""}Use it once, by ${until}.`;
+  const link = `${site.url}/?code=${encodeURIComponent(r.code)}`;
+  return {
+    subject: `You've earned ${naira(r.amount)} off: your friend just ordered`,
+    html: layout(site, {
+      preheader: `Use ${r.code} for ${naira(r.amount)} off your next order.`,
+      body: `${hero({ kicker: "Thank you", title: `${naira(r.amount)} off your next order`, lead: "A friend used your code and their food has been delivered. Here's your thank-you." })}
+      ${section(box(`${codeChip(r.code)}<p style="margin:0;text-align:center;font-family:${BODY};font-size:14px;line-height:1.6;color:${C.muted}">${esc(terms)}</p>`))}
+      ${section(`${button(link, "Order with my code")}${gap(8)}`)}`,
+    }),
+    text: `${naira(r.amount)} off your next order\n\nA friend used your code and their food has been delivered. Here's your thank-you.\n\nYour code: ${r.code}\n${terms}\n\nOrder: ${link}${footerText(site)}`,
   };
 }
 
@@ -508,6 +555,7 @@ export function orderCancelledEmail(site: Site, o: EmailOrder, opts: { refund: R
     `<tr><td style="padding:12px 0;${n ? `border-top:1px solid ${C.border};` : ""}font-family:${BODY};font-size:15px;color:${C.text}">${k}</td><td align="right" style="padding:12px 0 12px 12px;${n ? `border-top:1px solid ${C.border};` : ""}font-family:${BODY};font-size:15px;color:${C.muted};white-space:nowrap">${v}</td></tr>`;
   const rows = [
     ...o.items.map((i) => [`${i.quantity} × ${esc(i.name)}`, naira(i.lineTotal)]),
+    ...(o.discount ? [[esc(discountLabel(o)), `−${naira(o.discount)}`]] : []),
     ...(o.packFee > 0 ? [["Takeaway packs", naira(o.packFee)]] : []),
     ["VAT (7.5%)", naira(o.tax)],
     ...(o.fulfillmentType === "DELIVERY" ? [["Delivery", naira(o.deliveryFee)]] : []),

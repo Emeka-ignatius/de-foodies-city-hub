@@ -6,6 +6,9 @@ import type { CreateOrderInput } from "../lib/schemas/orders";
 import { OrderRuleError, type OrderFailure, type PaymentFailure } from "../lib/order-errors";
 import { paidTowardOrderKobo } from "../lib/paystack-amount";
 import { clientIp, hit, LIMITS } from "../lib/rate-limit";
+import { guard, UserFacingError } from "../lib/action-result";
+import { previewPromo } from "../lib/promo-service";
+import { normalizePhone } from "../lib/whatsapp";
 
 export type CreateOrderResult =
   | ({ ok: true } & Awaited<ReturnType<typeof createOrderOrThrow>>)
@@ -35,6 +38,34 @@ export async function createInstantOrderAction(input: CreateOrderInput): Promise
     }
     throw err; // a real bug: logged by Next, and the customer gets a generic "something went wrong"
   }
+}
+
+/**
+ * "Apply" on a promo code: says whether it works for this customer and what it takes off. Only a preview: the order
+ * checks the code again and works out the discount itself.
+ */
+export async function checkPromoAction(input: { code: string; email?: string; phone?: string }) {
+  return guard(async () => {
+    if (!hit(`promo-check:ip:${await clientIp()}`, LIMITS.promoCheckPerIp)) throw new UserFacingError("Too many tries. Please wait a few minutes.");
+    const text = (v: unknown, max: number) => (typeof v === "string" && v.length <= max ? v.trim() : "");
+    let account: { id?: string; email?: string | null } | undefined;
+    try {
+      const { auth } = await import("../auth");
+      account = (await auth())?.user;
+    } catch {
+      account = undefined;
+    }
+    try {
+      return await previewPromo(text(input?.code, 40), {
+        userId: account?.id,
+        email: account?.email ?? text(input?.email, 254),
+        phone: normalizePhone(text(input?.phone, 25)),
+      });
+    } catch (err) {
+      if (err instanceof OrderRuleError) throw new UserFacingError(err.message);
+      throw err;
+    }
+  });
 }
 
 export type VerifyPaymentResult =

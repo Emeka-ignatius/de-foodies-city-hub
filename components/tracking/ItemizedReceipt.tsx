@@ -9,10 +9,6 @@ export interface ItemizedReceiptProps {
 }
 
 const formatPrice = (amount: number): string => {
-  // If amount looks like cents/kobo or large Naira (e.g. 18500), format nicely with ₦ or $ based on context
-  if (amount < 500 && amount > 0) {
-    return `$${amount.toFixed(2)}`;
-  }
   return `₦${amount.toLocaleString("en-NG", {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
@@ -115,6 +111,13 @@ export const ItemizedReceipt: React.FC<ItemizedReceiptProps> = ({
             {formatPrice(snapshot.subtotal)}
           </span>
         </div>
+
+        {!!snapshot.discount && (
+          <div className="flex items-center justify-between text-sm sm:text-base text-[var(--brand-on-surface-muted)]">
+            <span>Discount{snapshot.promoCode ? ` (${snapshot.promoCode})` : ""}</span>
+            <span className="tabular-nums font-semibold text-white">−{formatPrice(snapshot.discount)}</span>
+          </div>
+        )}
 
         {!!snapshot.packFee && (
           <div className="flex items-center justify-between text-sm sm:text-base text-[var(--brand-on-surface-muted)]">

@@ -16,6 +16,10 @@ interface Props {
   deliveryFee: number;
   /** Takeaway packs (0 for dine-in) */
   packFee?: number;
+  /** Taken off the food by a promo code */
+  discount?: number;
+  /** The promo code field, shown above the totals */
+  promoField?: React.ReactNode;
   /** Delivery chosen but the address hasn't been searched yet, so there's no fee to show */
   deliveryPending?: boolean;
   /** Tax rate — default 7.5% VAT */
@@ -32,6 +36,8 @@ export const PaymentPanel: React.FC<Props> = ({
   subtotal,
   deliveryFee,
   packFee = 0,
+  discount = 0,
+  promoField,
   deliveryPending,
   taxRate = TAX_RATE_DEFAULT,
   isProcessing,
@@ -39,8 +45,8 @@ export const PaymentPanel: React.FC<Props> = ({
   onPay,
 }) => {
   // Same rounding as the server (to the kobo), so the total shown is exactly what Paystack charges.
-  const taxes = Math.round(subtotal * taxRate * 100) / 100;
-  const total = subtotal + packFee + taxes + deliveryFee;
+  const taxes = Math.round((subtotal - discount) * taxRate * 100) / 100;
+  const total = subtotal - discount + packFee + taxes + deliveryFee;
 
   return (
     <div
@@ -66,6 +72,8 @@ export const PaymentPanel: React.FC<Props> = ({
         </div>
       </div>
 
+      {promoField}
+
       {/* ── Totals ── */}
       <div className="space-y-3 mb-4">
         <div className="flex items-center justify-between">
@@ -82,6 +90,17 @@ export const PaymentPanel: React.FC<Props> = ({
             {money(subtotal)}
           </span>
         </div>
+
+        {discount > 0 && (
+          <div className="flex items-center justify-between">
+            <span className="text-sm" style={{ color: "var(--brand-secondary-text)" }}>
+              Discount
+            </span>
+            <span className="text-sm font-bold tabular-nums" style={{ color: "var(--brand-success)" }}>
+              −{money(discount)}
+            </span>
+          </div>
+        )}
 
         {packFee > 0 && (
           <div className="flex items-center justify-between">

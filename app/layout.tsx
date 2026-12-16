@@ -10,6 +10,7 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import { cn } from "@/lib/utils";
 import { Toaster } from "sonner";
 import { ClientShell } from "@/components/layout/ClientShell";
+import { SiteAnalytics } from "@/components/analytics/SiteAnalytics";
 
 const montserrat = Montserrat({
   subsets: ["latin"],
@@ -87,6 +88,8 @@ export default async function RootLayout({
         <body className="app-shell">
           {/* Organization + WebSite structured data: tells Google and AI engines who the business is */}
           <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(siteJsonLd()) }} />
+          {/* Before ClientShell, so checkout already knows the visitor's source and any code in the link */}
+          <SiteAnalytics />
           {/* ClientShell: CartProvider + Navbar (live count) + CartDrawer + page content */}
           <ClientShell
             userEmail={session?.user?.email}

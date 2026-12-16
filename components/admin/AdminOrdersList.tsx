@@ -216,6 +216,13 @@ const OrderRow: React.FC<{ o: AdminOrderRow; agents: Agent[]; run: <T>(call: () 
               )}
             </p>
 
+            {o.source && <p className="mt-1 text-xs text-neutral-500">Came from: <span className="text-neutral-300">{o.source}</span></p>}
+            {o.discount > 0 && (
+              <p className="mt-1 text-xs text-neutral-500">
+                Used code <span className="font-bold text-[#F29F05]">{o.promoCode}</span>: {naira(o.discount)} off the food
+              </p>
+            )}
+
             <h3 className="text-xs font-bold uppercase tracking-wider text-neutral-500 mt-5 mb-2">Items</h3>
             <ul className="space-y-1">
               {o.items.map((i, n) => (

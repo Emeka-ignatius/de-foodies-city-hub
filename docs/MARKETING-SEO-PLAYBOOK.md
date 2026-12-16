@@ -192,7 +192,8 @@ Build in this order. Each page needs unique copy (≥300 words), real photos, it
 | Google Search Console | Verify the domain, submit `/sitemap.xml` | Queries, clicks, indexed pages, Core Web Vitals |
 | Bing Webmaster Tools | Import from Search Console | Bing/Copilot/ChatGPT visibility |
 | Google Business Profile Insights | Built in | Calls, direction/website clicks, search terms |
-| Analytics (Vercel Analytics or GA4) | Add to the site | Traffic source → orders; add UTM tags on every Instagram/TikTok/WhatsApp link (`?utm_source=instagram&utm_medium=bio`) |
+| `/admin/marketing` | Built in | Paid orders and sales by source and campaign. Make every link you post there, so it carries its tags |
+| Vercel Analytics | Vercel → Analytics → Enable | Visitors, top pages, referrers |
 | AI visibility log | Spreadsheet, monthly | The 10 prompts in §6.2: appear yes/no, position, source cited |
 
 **90-day targets after launch:** all public pages indexed · Map Pack top 3 for *"nigerian food delivery"* in 2+ served areas · 50 Google reviews · De-Foodies mentioned by at least 2 of 4 AI engines for the soup or jollof prompts · 30% of orders direct (not via aggregators).
@@ -217,14 +218,14 @@ Build in this order. Each page needs unique copy (≥300 words), real photos, it
 - [ ] 4–5 short videos a week
 
 **Weeks 5–8**
-- [ ] Dish pages `/menu/[dish]`
+- [x] Dish pages `/menu/[dish]`
 - [ ] Outreach to 10 Lagos food bloggers/listicles
 - [ ] First 4 blog posts
 - [ ] First AI visibility check
 
 **Weeks 9–12**
 - [ ] Area pages for served areas with real delivery data
-- [ ] Referral codes
+- [x] Promo and referral codes (`/admin/marketing`; referrals are off until switched on)
 - [ ] Re-rank keywords using Search Console data; update this playbook
 
 ---

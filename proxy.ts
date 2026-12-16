@@ -39,6 +39,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // skip Next's own files and anything with a file extension (images, fonts, favicon…)
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|assets/|.*\\..*).*)"],
+  // skip Next's own files, Vercel's analytics and anything with a file extension (images, fonts, favicon…)
+  matcher: ["/((?!_vercel/|_next/static|_next/image|favicon.ico|assets/|.*\\..*).*)"],
 };

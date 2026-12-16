@@ -6,11 +6,13 @@ import { businessWhatsApp } from "./whatsapp";
 import { knownPickupPoint, rideMinutes } from "./delivery-pricing";
 import { trackingPath } from "./guest-access";
 import { prepWindowText } from "./prep-time";
+import { referralOfferFor } from "./referral-service";
 import {
   orderCancelledEmail,
   orderConfirmedEmail,
   orderDeliveredEmail,
   orderStatusEmail,
+  referralRewardEmail,
   welcomeEmail,
   type EmailOrder,
   type FulfillmentKind,
@@ -67,7 +69,7 @@ async function loadOrder(orderId: string) {
 type LoadedOrder = NonNullable<Awaited<ReturnType<typeof loadOrder>>>;
 
 function toEmailOrder(o: LoadedOrder, site: Site): EmailOrder {
-  const pay = computePayable(o.totalAmount.toString(), o.fulfillmentType, o.deliveryFee, o.packFee);
+  const pay = computePayable(o.totalAmount.toString(), o.fulfillmentType, o.deliveryFee, o.packFee, o.discount);
   return {
     orderNumber: o.orderNumber,
     customerName: o.guestName ?? o.user?.name ?? "",
@@ -81,6 +83,8 @@ function toEmailOrder(o: LoadedOrder, site: Site): EmailOrder {
         .filter(Boolean),
     })),
     subtotal: Number(pay.subtotal),
+    discount: Number(pay.discount),
+    promoCode: o.promoCode,
     tax: Number(pay.tax),
     packFee: Number(pay.packFee),
     deliveryFee: Number(pay.deliveryFee),
@@ -146,7 +150,8 @@ export async function emailOrderStatus(orderId: string, status: FulfillmentStatu
     const key = { idempotencyKey: `order-${o.orderNumber}-${which.toLowerCase()}` };
 
     if (which === "DELIVERED") {
-      const m = orderDeliveredEmail(site, eo, { deliveredAt: new Date(), reviewUrl: process.env.NEXT_PUBLIC_GOOGLE_REVIEW_URL || null });
+      const referral = await referralOfferFor(to, eo.customerName); // null while the offer is switched off
+      const m = orderDeliveredEmail(site, eo, { deliveredAt: new Date(), reviewUrl: process.env.NEXT_PUBLIC_GOOGLE_REVIEW_URL || null, referral });
       return sendEmail(to, m.subject, m.html, m.text, { ...key, tag: "order_thank_you" });
     }
 
@@ -187,6 +192,18 @@ export async function emailOrderCancelled(orderId: string, refund: Exclude<Refun
     return sendEmail(to, m.subject, m.html, m.text, { idempotencyKey: `order-${o.orderNumber}-cancelled-${refund}`, tag: "order_cancelled" });
   } catch (err) {
     console.error("[mail] Order cancelled email failed:", err);
+    return false;
+  }
+}
+
+/** Sent to a customer whose friend's first order has been delivered: their thank-you code. */
+export async function emailReferralReward(to: string, r: { code: string; amount: number; minOrder: number; endsAt: Date; orderId: string }): Promise<boolean> {
+  try {
+    if (!isRealCustomerEmail(to)) return false;
+    const m = referralRewardEmail(emailSite(), r);
+    return sendEmail(to, m.subject, m.html, m.text, { idempotencyKey: `referral-reward-${r.orderId}`, tag: "referral_reward" });
+  } catch (err) {
+    console.error("[mail] Referral reward email failed:", err);
     return false;
   }
 }

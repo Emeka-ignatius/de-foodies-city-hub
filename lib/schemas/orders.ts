@@ -12,6 +12,17 @@ export const OrderItemSchema = z.object({
   ),
 });
 
+/** Odd values are cleaned or dropped, never refused: a strange link must not stop someone ordering. */
+export const VisitSchema = z
+  .object({
+    source: z.string().max(500).optional(),
+    medium: z.string().max(500).optional(),
+    campaign: z.string().max(500).optional(),
+    landing: z.string().max(500).optional(),
+  })
+  .optional()
+  .catch(undefined);
+
 export const CreateOrderSchema = z.object({
   branchId: z.string().min(1),
   fulfillmentType: z.nativeEnum(FulfillmentType),
@@ -28,6 +39,10 @@ export const CreateOrderSchema = z.object({
   guestPhone: z.string().trim().max(25).optional(),
   /** "Send me deals by WhatsApp or email": only ever true when the customer ticked it */
   marketingConsent: z.boolean().optional(),
+  /** Promo or referral code. Checked and priced again on the server. */
+  promoCode: z.string().trim().max(40).optional(),
+  /** Where the customer came from: for the marketing report only, cleaned by lib/attribution.ts */
+  visit: VisitSchema,
   userId: z.string().optional(),
   items: z.array(OrderItemSchema).min(1),
 });
