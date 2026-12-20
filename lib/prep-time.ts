@@ -34,3 +34,8 @@ export function prepWindowText(elapsedMinutes: number): string {
   if (w.min <= 0) return `under ${w.max} mins`;
   return `${w.min}–${w.max} mins`;
 }
+
+/** The kitchen's clock starts at payment, or at the scheduled time for an order the customer asked to have later. */
+export function cookFrom(paidAt: Date, scheduledFor: Date | null | undefined): Date {
+  return scheduledFor && scheduledFor.getTime() > paidAt.getTime() ? scheduledFor : paidAt;
+}

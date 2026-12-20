@@ -71,6 +71,7 @@ describe("Auth Server Actions", () => {
         isActive: true,
         marketingConsent: false,
         marketingConsentAt: null,
+        branchId: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       });
@@ -97,6 +98,7 @@ describe("Auth Server Actions", () => {
         isActive: true,
         marketingConsent: false,
         marketingConsentAt: null,
+        branchId: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       });

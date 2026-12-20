@@ -204,6 +204,8 @@ export interface OrderUpdateInput {
   rider?: { name?: string | null; phone?: string | null } | null;
   /** "45–60 mins", "12–27 mins"… */
   readyText?: string | null;
+  /** The customer chose to have it cooked later: "Saturday at 10am" */
+  scheduledText?: string | null;
 }
 
 /**
@@ -223,7 +225,11 @@ export function orderUpdateMessage(o: OrderUpdateInput): string | null {
         o.status === "CONFIRMED"
           ? `We've received your order ${ref}${o.total ? ` and your payment of ${naira(o.total)}` : ""}. Thank you! 🙏`
           : `Your order ${ref} is on the fire now. 🔥`;
-      return `Hi ${first}! This is De-Foodies City Hub. 👋\n\n${lead}${items}\n\nEverything is cooked fresh, so it'll be ready in about ${o.readyText || "45–60 mins"}. ${
+      const timing =
+        o.status === "CONFIRMED" && o.scheduledText
+          ? `As you asked, we'll start cooking it ${o.scheduledText}${o.branchName ? ` at our ${o.branchName} kitchen` : ""}, so it's ready about 45–60 mins later.`
+          : `Everything is cooked fresh, so it'll be ready in about ${o.readyText || "45–60 mins"}.`;
+      return `Hi ${first}! This is De-Foodies City Hub. 👋\n\n${lead}${items}\n\n${timing} ${
         pickup ? "We'll message you when it's ready to collect." : "We'll let you know when it's on the way."
       }${follow}\n\nAny questions, just reply here.`;
     }

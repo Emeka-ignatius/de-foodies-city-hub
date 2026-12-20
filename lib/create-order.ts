@@ -14,6 +14,7 @@ import { guestTrackingToken, trackingPath } from "./guest-access";
 import { hit, LIMITS } from "./rate-limit";
 import { claimPromo } from "./promo-service";
 import { orderAttribution } from "./attribution";
+import { openStatus, whenText } from "./branch-hours";
 
 /**
  * Extra settings for orders that do not come through the normal checkout.
@@ -90,13 +91,27 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
         validated.deliveryLocation ? "Your address search has expired. Please search your address again." : "Search your delivery address first so we can price your delivery."
       );
     }
-    delivery = await priceDelivery(validated.deliveryLocation, { branchId: validated.branchId, courier: validated.deliveryCourier });
+    delivery = await priceDelivery(validated.deliveryLocation, {
+      branchId: validated.branchId,
+      courier: validated.deliveryCourier,
+      // Normal checkout: the nearest kitchen that can cook the cart (pre-orders all go to the main kitchen).
+      route: preorder ? undefined : { menuItemIds: validated.items.map((i) => i.menuItemId), when: validated.when },
+    });
+    if (delivery.closedNow) {
+      throw new OrderRuleError(
+        "KITCHEN_CLOSED",
+        `Our kitchens have just closed. Our ${delivery.closedNow.branchName} kitchen starts cooking ${whenText(delivery.closedNow.at)}: search your address again and choose that time to order ahead.`
+      );
+    }
   }
+  const now = new Date();
 
   return await db.$transaction(async (tx: any) => {
-    // 1. Fetch branch to verify it is active or fallback to default active branch
+    // 1. The branch: the kitchen delivery routing chose, or the one picked for pickup / dine-in. Falls back to the
+    //    first active branch if it's gone.
+    const routedBranchId = delivery?.branchId ?? null;
     let branch = await tx.branch.findUnique({
-      where: { id: validated.branchId },
+      where: { id: routedBranchId ?? validated.branchId },
     });
 
     if (!branch || !branch.isActive) {
@@ -118,6 +133,25 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
     }
 
     const effectiveBranchId = branch.id;
+
+    // Opening hours. Routed deliveries were already matched to an open kitchen (or the customer chose "later").
+    // Otherwise a closed branch only takes the order when the customer agreed to have it cooked when it opens.
+    let scheduledFor: Date | null = delivery?.scheduledFor ?? null;
+    if (!preorder && !routedBranchId) {
+      const st = openStatus({ openDays: branch.openDays, opensAt: branch.opensAt, closesAt: branch.closesAt }, now);
+      if (!st.open) {
+        if (validated.when === "later" && st.next && validated.fulfillmentType !== "DINE_IN") {
+          scheduledFor = st.next;
+        } else {
+          throw new OrderRuleError(
+            "KITCHEN_CLOSED",
+            st.next
+              ? `Our ${branch.name} kitchen is closed right now. It starts cooking ${whenText(st.next, now)}.${validated.fulfillmentType === "DINE_IN" ? "" : " Choose that time, or another branch."}`
+              : `Our ${branch.name} kitchen isn't taking orders right now.`
+          );
+        }
+      }
+    }
 
     // 2. Fetch live items & branch menu items to verify availability and authoritative pricing
     const menuItemIds = validated.items.map((i) => i.menuItemId);
@@ -261,6 +295,7 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
             }
           : {}),
         ...(preorder ? { isPreorder: true, preorderHold: true, deliveryArea: preorder.area ?? null } : {}),
+        ...(scheduledFor ? { scheduledFor } : {}),
       },
     });
 
@@ -309,6 +344,10 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
       payable,
       /** Who will deliver (may differ from the customer's pick if that courier couldn't price it) */
       deliveryCourier: delivery?.courier ?? null,
+      /** The kitchen cooking it, and when it starts if the customer chose later */
+      branchName: branch.name as string,
+      scheduledFor: scheduledFor?.toISOString() ?? null,
+      scheduledText: scheduledFor ? whenText(scheduledFor, now) : null,
       /** Where to follow this order. A guest's link carries a signature, since they have no account to sign in to. */
       trackPath: trackingPath(order.orderNumber, { guest: !validated.userId }),
       /** True when this order has no account behind it: checkout then offers to save the details */

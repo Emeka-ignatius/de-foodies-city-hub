@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { auth } from "../auth";
 import { guard, UserFacingError } from "../lib/action-result";
-import { addStaff, changeStaffRole, resendStaffInvite, setStaffActive } from "../lib/staff-service";
+import { addStaff, changeStaffRole, resendStaffInvite, setStaffActive, setStaffBranch } from "../lib/staff-service";
 
 async function requireAdmin() {
   const user = (await auth())?.user;
@@ -26,6 +26,9 @@ export async function changeStaffRoleAction(userId: string, role: string) {
 }
 export async function setStaffActiveAction(userId: string, active: boolean) {
   return run((a) => setStaffActive(a, userId, active));
+}
+export async function setStaffBranchAction(userId: string, branchId: string | null) {
+  return run((a) => setStaffBranch(a, userId, typeof branchId === "string" && branchId ? branchId : null));
 }
 export async function resendStaffInviteAction(userId: string) {
   return run((a) => resendStaffInvite(a, userId));

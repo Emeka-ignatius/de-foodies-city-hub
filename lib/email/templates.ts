@@ -44,6 +44,8 @@ export interface EmailOrder {
   imageUrl: string | null;
   /** A pre-order held for opening day */
   isPreorder: boolean;
+  /** The customer chose to have it cooked later: "Saturday at 10am". Null = cooked straight away. */
+  scheduledText?: string | null;
 }
 
 export interface Rendered {
@@ -295,7 +297,9 @@ export function orderConfirmedEmail(site: Site, o: EmailOrder, opts: { firstOrde
       : "Order confirmed. We're on it!";
   const lead = o.isPreorder
     ? `Thanks, ${name}. Your payment is in and your food is reserved. We'll start cooking when we open and keep you posted at every step.`
-    : opts.firstOrder
+    : o.scheduledText
+      ? `Thanks, ${name}. Your order is booked at our ${o.branchName} kitchen. We'll start cooking it ${o.scheduledText}, and it's ready about ${PREP_RANGE} later. We'll email you as it moves along.`
+      : opts.firstOrder
       ? `Welcome to De-Foodies, ${name}. Our kitchen has your order and will cook it fresh. Expect it in ${PREP_RANGE}. We'll email you as it moves along.`
       : `Thanks, ${name}. Our kitchen has your order and will cook it fresh. Expect it in ${PREP_RANGE}. We'll email you as it moves along.`;
   const html = layout(site, {
@@ -610,6 +614,8 @@ export function newOrderAlertEmail(site: Site, o: EmailOrder, a: NewOrderAlert):
     ["Phone", a.phone],
     ["Email", a.email],
     [o.fulfillmentType === "DELIVERY" ? "Deliver to" : "Where", o.fulfillmentType === "DELIVERY" ? o.address : o.branchName],
+    ["Kitchen", o.branchName],
+    ["Cook", o.scheduledText ? `${o.scheduledText} (the customer chose later)` : null],
     ["How", how],
     ["Came from", a.source],
     ["Code", o.promoCode ? `${o.promoCode} (−${naira(o.discount ?? 0)})` : null],
@@ -622,7 +628,7 @@ export function newOrderAlertEmail(site: Site, o: EmailOrder, a: NewOrderAlert):
     html: layout(site, {
       preheader: `${o.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}`,
       badge: pill(`#${o.orderNumber.slice(-6)}`, "amber"),
-      body: `${hero({ kicker: "New paid order", title: naira(o.total), lead: `${o.customerName || "A customer"} just paid. Start cooking: it's promised in ${PREP_RANGE}.` })}
+      body: `${hero({ kicker: "New paid order", title: naira(o.total), lead: o.scheduledText ? `${o.customerName || "A customer"} just paid for an order to cook ${o.scheduledText} at ${o.branchName}. It shows on the kitchen screen when it's due.` : `${o.customerName || "A customer"} just paid. Start cooking at ${o.branchName}: it's promised in ${PREP_RANGE}.` })}
       ${section(box(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>`))}
       ${section(receipt(o, "Items"))}
       ${section(`${a.whatsappUrl ? button(a.whatsappUrl, `Message ${firstName(o.customerName)} on WhatsApp`) : ""}${button(a.adminUrl, "Open the order", !a.whatsappUrl)}${gap(8)}`)}`,

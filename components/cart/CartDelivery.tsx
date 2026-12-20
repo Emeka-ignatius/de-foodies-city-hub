@@ -9,7 +9,7 @@ import { useCart } from "@/lib/cart-store";
  * with no account. What is entered here carries over to checkout (it is kept with the cart).
  */
 export function CartDelivery({ variant }: { variant: "paper" | "dark" }) {
-  const { delivery, setDeliveryAddress, setDeliveryLocation } = useCart();
+  const { delivery, setDeliveryAddress, setDeliveryLocation, items } = useCart();
   const paper = variant === "paper";
 
   return (
@@ -21,6 +21,7 @@ export function CartDelivery({ variant }: { variant: "paper" | "dark" }) {
         {paper ? "DELIVER TO" : "Deliver to"}
       </label>
       <AddressSearch
+        menuItemIds={items.map((i) => i.menuItemId)}
         value={delivery.address}
         onChange={setDeliveryAddress}
         located={delivery.located}

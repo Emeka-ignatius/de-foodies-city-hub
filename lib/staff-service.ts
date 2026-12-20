@@ -28,7 +28,7 @@ export async function listStaff() {
   const rows = await db.user.findMany({
     where: { role: { not: "CUSTOMER" } },
     orderBy: [{ role: "asc" }, { name: "asc" }],
-    select: { id: true, name: true, email: true, phone: true, role: true, isActive: true, password: true, createdAt: true },
+    select: { id: true, name: true, email: true, phone: true, role: true, isActive: true, password: true, createdAt: true, branchId: true },
   });
   return rows.map((r) => ({
     id: r.id,
@@ -39,6 +39,8 @@ export async function listStaff() {
     isActive: r.isActive,
     /** Added but hasn't chosen a password yet */
     pendingInvite: !r.password,
+    /** The branch they work at (they only see its orders); null = every branch */
+    branchId: r.branchId,
     createdAt: r.createdAt.toISOString(),
   }));
 }
@@ -108,6 +110,15 @@ export async function setStaffActive(actor: Actor, userId: string, active: boole
   if (!canManageRole(actor.role, target.role)) throw new UserFacingError("Only a System Admin can switch off an Admin.");
   if (!active) await assertNotLastSystemAdmin(target);
   await db.user.update({ where: { id: userId }, data: { isActive: active } });
+}
+
+/** Link someone to one branch (they then see only its orders), or to none (every branch). */
+export async function setStaffBranch(actor: Actor, userId: string, branchId: string | null) {
+  const target = await loadTarget(userId);
+  if (!canManageRole(actor.role, target.role)) throw new UserFacingError("Only a System Admin can do that for an Admin.");
+  if (target.role === "CUSTOMER") throw new UserFacingError("That person isn't on the team.");
+  if (branchId && !(await db.branch.findUnique({ where: { id: branchId }, select: { id: true } }))) throw new UserFacingError("That branch wasn't found.");
+  await db.user.update({ where: { id: userId }, data: { branchId: branchId || null } });
 }
 
 export async function resendStaffInvite(actor: Actor, userId: string) {

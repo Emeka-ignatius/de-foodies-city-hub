@@ -19,6 +19,7 @@ const PORTAL_LINKS = [
   { label: "Marketing", href: "/admin/marketing", roles: ["ADMIN", "SYSTEM_ADMIN"] },
   { label: "Dishes", href: "/admin/catalog", roles: ["ADMIN", "SYSTEM_ADMIN"] },
   { label: "Menu & Pricing", href: "/admin/menu", roles: ["ADMIN", "SYSTEM_ADMIN"] },
+  { label: "Branches", href: "/admin/branches", roles: ["ADMIN", "SYSTEM_ADMIN"] },
   { label: "Tables", href: "/admin/tables", roles: ["ADMIN", "SYSTEM_ADMIN"] },
   { label: "Meal-Prep", href: "/admin/meal-prep", roles: ["ADMIN", "SYSTEM_ADMIN"] },
   { label: "Team", href: "/admin/staff", roles: ["ADMIN", "SYSTEM_ADMIN"] },

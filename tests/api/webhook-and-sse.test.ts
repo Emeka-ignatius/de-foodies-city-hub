@@ -17,6 +17,9 @@ vi.mock("../../lib/order-service", () => ({
   markOrderPaid: (...args: unknown[]) => mockMarkPaid(...args),
 }));
 
+// Which branch a staff member works at (null = every branch)
+vi.mock("../../lib/staff-branch", () => ({ staffBranchId: async () => null }));
+
 const mockActivate = vi.fn();
 vi.mock("../../lib/subscription-service", () => ({
   activateFromPayment: (...args: unknown[]) => mockActivate(...args),

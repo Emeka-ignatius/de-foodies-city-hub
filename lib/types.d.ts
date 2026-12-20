@@ -110,6 +110,8 @@ export interface ITrackingOrderSnapshot {
   estimatedMinutesRemaining: number;
   /** What is left of the 45–60 mins, e.g. "45–60 mins", "12–27 mins", "almost ready" */
   readyText?: string;
+  /** Cook-later orders not started yet: "Saturday at 10am" */
+  scheduledText?: string;
   /** Delivery: kitchen time left + the estimated ride, in minutes (the early end); null when the points aren't known */
   etaMinutes?: number | null;
   /** The late end of the same estimate */

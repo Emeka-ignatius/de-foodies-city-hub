@@ -38,6 +38,10 @@ const ghost = "px-3 py-1.5 rounded-lg bg-neutral-800 text-neutral-200 text-xs fo
 
 type Agent = { id: string; name: string };
 
+/** "Saturday at 10:00 am" in Lagos time, for scheduled orders. */
+const lagosWhen = (iso: string) =>
+  new Date(iso).toLocaleString("en-NG", { weekday: "long", hour: "numeric", minute: "2-digit", timeZone: "Africa/Lagos" }).replace(/^(\w+),? /, "$1 at ");
+
 const UPDATE_LABEL: Record<string, string> = {
   CONFIRMED: "Confirm the order on WhatsApp",
   PREPARING: "Say it's being prepared on WhatsApp",
@@ -56,8 +60,10 @@ function WhatsAppUpdate({ o }: { o: AdminOrderRow }) {
     items: o.items.map((i) => ({ quantity: i.quantity, name: i.name })),
     trackUrl: o.trackUrl,
     rider: o.status === "OUT_FOR_DELIVERY" ? { name: o.riderName, phone: o.riderPhone } : null,
+    branchName: o.branchName,
     // eslint-disable-next-line react-hooks/purity -- the time left only needs to be right when the button is drawn
-    readyText: prepWindowText((Date.now() - new Date(o.paidAt ?? o.createdAt).getTime()) / 60000),
+    readyText: prepWindowText((Date.now() - Math.max(new Date(o.paidAt ?? o.createdAt).getTime(), o.scheduledFor ? Date.parse(o.scheduledFor) : 0)) / 60000),
+    scheduledText: o.scheduledFor ? lagosWhen(o.scheduledFor) : null,
   });
   if (!text || !o.customerPhone || !UPDATE_LABEL[o.status]) return null;
   return (
@@ -212,7 +218,11 @@ const OrderRow: React.FC<{ o: AdminOrderRow; agents: Agent[]; run: <T>(call: () 
         <span className="text-xs text-neutral-400">
           {TYPE_LABEL[o.fulfillmentType]}
           {o.tableNumber ? ` · ${o.tableNumber}` : ""}
+          {` · ${o.branchName}`}
         </span>
+        {o.scheduledFor && !final && (
+          <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-violet-500/20 text-violet-200">COOK {lagosWhen(o.scheduledFor).toUpperCase()}</span>
+        )}
         <span className="text-xs text-neutral-400 truncate">{o.customerName}</span>
         {o.isGuest && <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-neutral-700 text-neutral-300">GUEST</span>}
         {o.fulfillmentType === "DELIVERY" && !final && (
