@@ -52,6 +52,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      // Email apps (Zoho Mail, Outlook on the web…) load our logo and dish photos from another site. "same-site" would
+      // block them, so public images may be shown anywhere. They are public files; nothing private is served here.
+      { source: "/assets/:path*", headers: [{ key: "Cross-Origin-Resource-Policy", value: "cross-origin" }] },
       // API answers carry personal and order data: never let a browser or shared proxy cache them.
       { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "no-store, max-age=0" }] },
     ];

@@ -8,6 +8,9 @@ import { startOfBusinessDay } from "./branch-availability";
 import { AddressLookupError, bookChowdeck, courierLabel, CourierError, deliveryChoices, geocodeAddress } from "./delivery-pricing";
 import { businessFacts } from "./seo";
 import { sourceLabel } from "./attribution";
+import { trackingPath } from "./guest-access";
+import { appUrl } from "./mail";
+import { computePayable } from "./pricing";
 
 const PAGE_SIZE = 25;
 
@@ -158,6 +161,13 @@ function toRow(o: OrderWithDetail, now: Date) {
     promoCode: o.promoCode,
     /** "Instagram · december-jollof"; null on orders from before tracking */
     source: o.trafficSource ? [sourceLabel(o.trafficSource), o.trafficCampaign].filter(Boolean).join(" · ") : null,
+    /** The customer's tracking page (a guest's link carries its signature), for messages to them */
+    /** What the customer paid: food after discount, packs, delivery and VAT */
+    paidTotal: Number(computePayable(o.totalAmount.toString(), o.fulfillmentType, o.deliveryFee, o.packFee, o.discount).total),
+    trackUrl: `${appUrl()}${trackingPath(o.orderNumber, { guest: !o.userId })}`,
+    riderName: o.courierRiderName ?? o.assignedAgent?.name ?? null,
+    riderPhone: o.courierRiderPhone ?? null,
+    paidAt: paidEntry?.timestamp.toISOString() ?? null,
     tableNumber: o.tableNumber,
     assignedAgentId: o.assignedAgentId,
     assignedAgentName: o.assignedAgent?.name ?? null,

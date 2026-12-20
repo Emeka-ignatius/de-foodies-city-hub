@@ -5,7 +5,7 @@ import { canRoleTransitionStatus } from "./auth-guard";
 import { publishOrderEvent } from "./order-events";
 import { startOfBusinessDay } from "./branch-availability";
 import { chowdeckStatus, courierLabel, courierStepFor, knownPickupPoint, rideMinutes } from "./delivery-pricing";
-import { emailOrderConfirmed, emailOrderStatus } from "./order-emails";
+import { emailOrderAlert, emailOrderConfirmed, emailOrderStatus } from "./order-emails";
 import { verifyGuestTrackingToken } from "./guest-access";
 import { rewardReferrer } from "./referral-service";
 import { prepWindowLeft, prepWindowText } from "./prep-time";
@@ -85,6 +85,7 @@ export async function markOrderPaid(opts: {
     }
     if (!order.preorderHold) await emit(opts.orderNumber, "order.paid");
     await emailOrderConfirmed(order.id); // first paid order gets the "first order" version
+    await emailOrderAlert(order.id); // tells the team
   }
 
   if (processed === 0) {
@@ -150,7 +151,10 @@ const ACTIVE_STATUSES = [
 export async function listKitchenOrders() {
   const rows = await db.instantOrder.findMany({
     where: { status: { in: ACTIVE_STATUSES }, paymentStatus: PaymentStatus.PAID, preorderHold: false },
-    include: { items: { select: { quantity: true } } },
+    include: {
+      items: { select: { quantity: true, itemNameSnapshot: true, modifiersSnapshotJson: true } },
+      statusHistory: { where: { status: { in: [FulfillmentStatus.CONFIRMED, FulfillmentStatus.PREPARING] } }, select: { status: true, timestamp: true }, orderBy: { timestamp: "asc" } },
+    },
     orderBy: { createdAt: "asc" },
     take: 100,
   });
@@ -163,7 +167,21 @@ export async function listKitchenOrders() {
     itemsCount: o.items.reduce((n, i) => n + i.quantity, 0),
     fulfillmentType: o.fulfillmentType,
     tableNumber: o.tableNumber,
+    /** What to cook, with the customer's choices */
+    items: o.items.map((i) => ({ quantity: i.quantity, name: i.itemNameSnapshot, extras: modNames(i.modifiersSnapshotJson) })),
+    /** The customer's clock starts here (payment confirmed); the cooking clock when someone tapped Preparing */
+    paidAt: (o.statusHistory.find((h) => h.status === FulfillmentStatus.CONFIRMED)?.timestamp ?? o.createdAt).toISOString(),
+    preparingAt: o.statusHistory.find((h) => h.status === FulfillmentStatus.PREPARING)?.timestamp.toISOString() ?? null,
   }));
+}
+
+function modNames(json: string | null): string[] {
+  try {
+    const v = JSON.parse(json || "[]");
+    return Array.isArray(v) ? v.map((m) => String(m?.name ?? "")).filter(Boolean) : [];
+  } catch {
+    return [];
+  }
 }
 
 const STATUS_TO_STEP: Record<FulfillmentStatus, string> = {

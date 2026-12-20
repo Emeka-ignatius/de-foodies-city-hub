@@ -57,7 +57,7 @@ const REPLY_TO = (process.env.MAIL_REPLY_TO || "").trim() || undefined;
  * double click can't email the customer twice.
  */
 export async function sendEmail(
-  to: string,
+  to: string | string[],
   subject: string,
   html: string,
   text: string,

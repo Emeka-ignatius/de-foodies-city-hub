@@ -2,7 +2,9 @@ import { FulfillmentStatus, PaymentStatus } from "@prisma/client";
 import { db } from "./db";
 import { appUrl, sendEmail } from "./mail";
 import { computePayable } from "./pricing";
-import { businessWhatsApp } from "./whatsapp";
+import { businessWhatsApp, orderUpdateMessage, waLink } from "./whatsapp";
+import { sourceLabel } from "./attribution";
+import { courierLabelFor } from "./delivery-labels";
 import { knownPickupPoint, rideMinutes } from "./delivery-pricing";
 import { trackingPath } from "./guest-access";
 import { prepWindowText } from "./prep-time";
@@ -12,6 +14,7 @@ import {
   orderConfirmedEmail,
   orderDeliveredEmail,
   orderStatusEmail,
+  newOrderAlertEmail,
   referralRewardEmail,
   welcomeEmail,
   type EmailOrder,
@@ -204,6 +207,52 @@ export async function emailReferralReward(to: string, r: { code: string; amount:
     return sendEmail(to, m.subject, m.html, m.text, { idempotencyKey: `referral-reward-${r.orderId}`, tag: "referral_reward" });
   } catch (err) {
     console.error("[mail] Referral reward email failed:", err);
+    return false;
+  }
+}
+
+/** Where new-order alerts go: ORDER_ALERT_EMAIL, one address or several separated by commas. */
+export function orderAlertRecipients(): string[] {
+  return (process.env.ORDER_ALERT_EMAIL ?? "")
+    .split(",")
+    .map((e) => e.trim())
+    .filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
+}
+
+/**
+ * Tells the team a payment has cleared, with everything needed to start: the dishes, where it's going, and a button
+ * that opens WhatsApp with the customer's confirmation already written. Pre-orders have their own alert.
+ */
+export async function emailOrderAlert(orderId: string): Promise<boolean> {
+  try {
+    const to = orderAlertRecipients();
+    if (to.length === 0) return false;
+    const o = await loadOrder(orderId);
+    if (!o || o.isPreorder || o.paymentStatus !== PaymentStatus.PAID) return false;
+    const site = emailSite();
+    const eo = toEmailOrder(o, site);
+    const phone = o.guestPhone ?? null;
+    const message = orderUpdateMessage({
+      name: eo.customerName,
+      orderNumber: o.orderNumber,
+      status: "CONFIRMED",
+      fulfillmentType: o.fulfillmentType,
+      total: eo.total,
+      items: eo.items,
+      trackUrl: eo.trackUrl,
+    });
+    const m = newOrderAlertEmail(site, eo, {
+      phone,
+      email: o.guestEmail ?? o.user?.email ?? null,
+      courier: o.fulfillmentType === "DELIVERY" ? courierLabelFor(o.deliveryCourier) : null,
+      source: o.trafficSource ? [sourceLabel(o.trafficSource), o.trafficCampaign].filter(Boolean).join(" · ") : null,
+      adminUrl: `${site.url}/admin/orders?q=${encodeURIComponent(o.orderNumber)}`,
+      whatsappUrl: phone && message ? waLink(phone, message) : null,
+    });
+    // One email to the whole team: each address sees the others, which is fine for staff.
+    return sendEmail(to, m.subject, m.html, m.text, { idempotencyKey: `order-${o.orderNumber}-alert`, tag: "order_alert" });
+  } catch (err) {
+    console.error("[mail] New order alert failed:", err);
     return false;
   }
 }

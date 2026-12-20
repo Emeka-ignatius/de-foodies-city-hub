@@ -587,3 +587,46 @@ export function orderCancelledEmail(site: Site, o: EmailOrder, opts: { refund: R
     text: `Order cancelled\n\n${lead}${refundText}\n\nOrder #${o.orderNumber}\n${itemsText(o)}${footerText(site)}`,
   };
 }
+
+// ───────────────────────────── to the team: new order ─────────────────────────────
+
+export interface NewOrderAlert {
+  phone: string | null;
+  email: string | null;
+  /** "Chowdeck", "Our rider"… */
+  courier: string | null;
+  /** "TikTok", "Instagram · december-jollof" */
+  source: string | null;
+  adminUrl: string;
+  /** Opens WhatsApp with the confirmation already written to the customer */
+  whatsappUrl: string | null;
+}
+
+/** Sent to the team the moment a payment clears, so nobody has to watch Paystack's emails. */
+export function newOrderAlertEmail(site: Site, o: EmailOrder, a: NewOrderAlert): Rendered {
+  const how = o.fulfillmentType === "DELIVERY" ? `Delivery${a.courier ? ` · ${a.courier}` : ""}` : o.fulfillmentType === "PICKUP" ? "Pickup" : "Dine-in";
+  const facts = [
+    ["Customer", o.customerName || "Customer"],
+    ["Phone", a.phone],
+    ["Email", a.email],
+    [o.fulfillmentType === "DELIVERY" ? "Deliver to" : "Where", o.fulfillmentType === "DELIVERY" ? o.address : o.branchName],
+    ["How", how],
+    ["Came from", a.source],
+    ["Code", o.promoCode ? `${o.promoCode} (−${naira(o.discount ?? 0)})` : null],
+  ].filter((f): f is [string, string] => !!f[1]);
+  const rows = facts
+    .map(([k, v]) => `<tr><td valign="top" style="padding:5px 12px 5px 0;font-family:${BODY};font-size:13px;color:${C.muted};white-space:nowrap">${k}</td><td style="padding:5px 0;font-family:${BODY};font-size:14px;color:${C.text}">${esc(v)}</td></tr>`)
+    .join("");
+  return {
+    subject: `New order ${naira(o.total)}: ${o.customerName || "Customer"} (${how})`,
+    html: layout(site, {
+      preheader: `${o.items.map((i) => `${i.quantity}× ${i.name}`).join(", ")}`,
+      badge: pill(`#${o.orderNumber.slice(-6)}`, "amber"),
+      body: `${hero({ kicker: "New paid order", title: naira(o.total), lead: `${o.customerName || "A customer"} just paid. Start cooking: it's promised in ${PREP_RANGE}.` })}
+      ${section(box(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table>`))}
+      ${section(receipt(o, "Items"))}
+      ${section(`${a.whatsappUrl ? button(a.whatsappUrl, `Message ${firstName(o.customerName)} on WhatsApp`) : ""}${button(a.adminUrl, "Open the order", !a.whatsappUrl)}${gap(8)}`)}`,
+    }),
+    text: `New paid order #${o.orderNumber}: ${naira(o.total)}\n\n${facts.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\n${itemsText(o)}\n\nOpen: ${a.adminUrl}${a.whatsappUrl ? `\nWhatsApp the customer: ${a.whatsappUrl}` : ""}`,
+  };
+}
