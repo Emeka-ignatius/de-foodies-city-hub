@@ -4,7 +4,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { adminSetOrderStatusAction, assignDeliveryAction, bookCourierAction, cancelOrderAction, locateOrderAddressAction, quoteOrderDeliveryAction, refreshCourierAction, releaseCourierAction, retryRefundAction } from "@/actions/admin-orders";
 import { unwrap, type ActionResult } from "@/lib/action-result";
-import { reviewRequestMessage, waLink } from "@/lib/whatsapp";
+import { orderUpdateMessage, reviewRequestMessage, waLink } from "@/lib/whatsapp";
+import { prepWindowText } from "@/lib/prep-time";
 
 /** Google Business Profile "ask for reviews" link (Business Profile → Read reviews → Get more reviews) */
 const REVIEW_URL = process.env.NEXT_PUBLIC_GOOGLE_REVIEW_URL || "";
@@ -36,6 +37,39 @@ const STATUS_TONE: Record<string, string> = {
 const ghost = "px-3 py-1.5 rounded-lg bg-neutral-800 text-neutral-200 text-xs font-bold hover:bg-neutral-700 disabled:opacity-50";
 
 type Agent = { id: string; name: string };
+
+const UPDATE_LABEL: Record<string, string> = {
+  CONFIRMED: "Confirm the order on WhatsApp",
+  PREPARING: "Say it's being prepared on WhatsApp",
+  READY: "Say it's ready on WhatsApp",
+  OUT_FOR_DELIVERY: "Say it's on the way on WhatsApp",
+};
+
+/** Opens WhatsApp with a message for the order's current step, written and ready: the admin just taps Send. */
+function WhatsAppUpdate({ o }: { o: AdminOrderRow }) {
+  const text = orderUpdateMessage({
+    name: o.customerName,
+    orderNumber: o.orderNumber,
+    status: o.status,
+    fulfillmentType: o.fulfillmentType,
+    total: o.paidTotal,
+    items: o.items.map((i) => ({ quantity: i.quantity, name: i.name })),
+    trackUrl: o.trackUrl,
+    rider: o.status === "OUT_FOR_DELIVERY" ? { name: o.riderName, phone: o.riderPhone } : null,
+    // eslint-disable-next-line react-hooks/purity -- the time left only needs to be right when the button is drawn
+    readyText: prepWindowText((Date.now() - new Date(o.paidAt ?? o.createdAt).getTime()) / 60000),
+  });
+  if (!text || !o.customerPhone || !UPDATE_LABEL[o.status]) return null;
+  return (
+    <a
+      href={waLink(o.customerPhone, text)}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-extrabold hover:bg-emerald-500/20">
+      {UPDATE_LABEL[o.status]}
+    </a>
+  );
+}
 
 /** A small in-page confirmation window (instead of the browser's pop-up, which is easy to tap through). */
 const ConfirmModal: React.FC<{
@@ -393,6 +427,7 @@ const OrderRow: React.FC<{ o: AdminOrderRow; agents: Agent[]; run: <T>(call: () 
             )}
             {!paid && !final && <p className="text-xs text-neutral-500">Not paid yet. It moves on its own once payment is confirmed, or you can cancel it.</p>}
 
+            {paid && !final && o.customerPhone && <WhatsAppUpdate o={o} />}
             {o.status === "DELIVERED" && o.customerPhone && (
               <a
                 href={waLink(o.customerPhone, reviewRequestMessage({ name: o.customerName, reviewUrl: REVIEW_URL }))}

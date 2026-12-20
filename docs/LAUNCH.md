@@ -28,6 +28,7 @@ While `COMING_SOON=true`, the public site is one page where people can already b
 | `FOUNDING_SPOTS` | e.g. `100`. Shows a real "spots left" counter and "Founding order #n" on the stamp. Empty = no counter. |
 | `FOUNDING_PERK` | The perk in plain words, e.g. `Free delivery on your first order`. Display only: you honour it by hand. |
 | `PREORDER_ALERT_EMAIL` | Optional. Emails you each time a pre-order is paid. |
+| `ORDER_ALERT_EMAIL` | Emails the team each time a normal order is paid: customer, items, how it's fulfilled, where it came from, plus a button that opens WhatsApp with a confirmation to the customer already typed. Separate several addresses with commas, e.g. `owner@gmail.com,kitchen@gmail.com`. Empty = no alert. |
 
 **Opening day:** go to `/admin/preorders` → **Send all to the kitchen**, then remove `COMING_SOON`. Paid pre-orders sit in the "held" state until you do this, so they never clutter the kitchen screen early. To refund one, open it in Orders and cancel it.
 
@@ -105,3 +106,11 @@ pnpm db:menu
 - The live stream between payment and kitchen only works inside one server process, so the kitchen and delivery screens also refresh every 10 to 30 seconds. New orders can take up to ~10 seconds to appear.
 - Dish photos must be uploaded with the Upload button (or hosted on Cloudinary/Unsplash). Other image hosts are rejected so they can't break the menu.
 - Staff accounts are not tied to a branch yet. With one kitchen that doesn't matter.
+
+### Kitchen screen
+
+`/admin/kitchen` shows a countdown on every card. Each order is promised within 60 minutes of payment: start cooking within 5 minutes, the card turns amber with 10 minutes left and red once it's late. Press **Turn on sound** once on the kitchen tablet (browsers block sound until someone taps). It beeps for new orders and when a card needs attention. Keep the tablet's screen awake, and leave the tab open in front.
+
+### Emails: logo and pictures
+
+Email apps such as Gmail load the logo and dish photos from `/assets/...` on our site. `next.config.ts` sends `Cross-Origin-Resource-Policy: cross-origin` for that folder only. Without it the logo shows as a broken image.

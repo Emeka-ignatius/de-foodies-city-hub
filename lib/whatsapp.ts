@@ -189,3 +189,53 @@ export function shareMessage(url: string, foundingNumber?: number | null): strin
     url,
   ].join("\n");
 }
+
+export interface OrderUpdateInput {
+  name: string;
+  orderNumber: string;
+  status: string;
+  fulfillmentType: string;
+  /** What they paid, in naira */
+  total?: number | null;
+  items?: { quantity: number; name: string }[];
+  /** Full link to follow the order (a guest's carries its signature) */
+  trackUrl?: string | null;
+  branchName?: string | null;
+  rider?: { name?: string | null; phone?: string | null } | null;
+  /** "45–60 mins", "12–27 mins"… */
+  readyText?: string | null;
+}
+
+/**
+ * Admin → customer: a personal WhatsApp message that matches where the order is. Sent by a person (tap, then Send),
+ * so it reads like a person wrote it. Null when there's nothing useful to say (cancelled, unpaid).
+ */
+export function orderUpdateMessage(o: OrderUpdateInput): string | null {
+  const first = o.name.trim().split(/\s+/)[0] || "there";
+  const ref = `#${o.orderNumber.slice(-6)}`; // the full number is long; the end is enough to find it
+  const follow = o.trackUrl ? `\n\nFollow it live here: ${o.trackUrl}` : "";
+  const pickup = o.fulfillmentType === "PICKUP";
+  switch (o.status) {
+    case "CONFIRMED":
+    case "PREPARING": {
+      const items = o.items?.length ? `\n\n${o.items.map((i) => `• ${i.quantity}× ${i.name}`).join("\n")}` : "";
+      const lead =
+        o.status === "CONFIRMED"
+          ? `We've received your order ${ref}${o.total ? ` and your payment of ${naira(o.total)}` : ""}. Thank you! 🙏`
+          : `Your order ${ref} is on the fire now. 🔥`;
+      return `Hi ${first}! This is De-Foodies City Hub. 👋\n\n${lead}${items}\n\nEverything is cooked fresh, so it'll be ready in about ${o.readyText || "45–60 mins"}. ${
+        pickup ? "We'll message you when it's ready to collect." : "We'll let you know when it's on the way."
+      }${follow}\n\nAny questions, just reply here.`;
+    }
+    case "READY":
+      return pickup
+        ? `Hi ${first}! Your order ${ref} is packed and ready to collect${o.branchName ? ` at ${o.branchName}` : ""}. See you soon! 🛍️`
+        : `Hi ${first}! Your order ${ref} is packed and ready. A rider is picking it up now. 🛵${follow}`;
+    case "OUT_FOR_DELIVERY": {
+      const rider = o.rider?.name ? `\n\nYour rider is ${o.rider.name}${o.rider.phone ? ` (${o.rider.phone})` : ""}.` : "";
+      return `Hi ${first}! Your order ${ref} is on its way to you. 🛵${rider}${follow}\n\nPlease keep your phone close so the rider can reach you.`;
+    }
+    default:
+      return null;
+  }
+}
