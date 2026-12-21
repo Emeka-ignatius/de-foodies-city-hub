@@ -20,6 +20,8 @@ export interface Visit {
 const ALIASES: Record<string, string> = {
   ig: "instagram", insta: "instagram", "instagram.com": "instagram",
   fb: "facebook", meta: "facebook", "facebook.com": "facebook",
+  // Meta fills {{site_source_name}} in ad links with these
+  msg: "messenger", an: "audience-network",
   wa: "whatsapp", "whatsapp.com": "whatsapp",
   tt: "tiktok", "tiktok.com": "tiktok",
   x: "twitter", "x.com": "twitter", "twitter.com": "twitter",
@@ -113,6 +115,7 @@ export function orderAttribution(v: Partial<Visit> | null | undefined) {
 const LABELS: Record<string, string> = {
   google: "Google", instagram: "Instagram", facebook: "Facebook", tiktok: "TikTok", whatsapp: "WhatsApp", twitter: "X (Twitter)",
   youtube: "YouTube", bing: "Bing", duckduckgo: "DuckDuckGo", yahoo: "Yahoo", chatgpt: "ChatGPT", perplexity: "Perplexity",
+  messenger: "Messenger", "audience-network": "Meta Audience Network",
   gemini: "Gemini", email: "Email", flyer: "Flyer", referral: "Friend's referral link", direct: "Direct / unknown",
 };
 
