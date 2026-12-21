@@ -14,6 +14,9 @@
 | `MAIL_REPLY_TO` | Optional. Where customer replies go, e.g. your Zoho inbox `support@defoodiescityhub.com`. Resend only sends mail; it can't receive it. |
 | `BLOB_READ_WRITE_TOKEN` | Vercel → Storage → create a Blob store → connect to the project. Needed for dish photo uploads. |
 | `NEXT_PUBLIC_META_PIXEL_ID` | Optional. Meta Events Manager → your dataset (pixel) ID, digits only. Turns on Facebook/Instagram ad tracking: page views, dish views, add to cart, checkout started, purchase. Empty = no Meta script at all. |
+| `META_AD_ACCOUNT_ID` | Optional. Your ad account ID (Business Settings → Ad accounts), digits only. With the token below, shows ad spend and results per campaign on Admin → Marketing. |
+| `META_ADS_ACCESS_TOKEN` | Optional, secret. Business Settings → Users → System users → add one (Employee role), give it the ad account (View performance), then Generate token with only `ads_read`. Pick "Never" for expiry. Never put it in a `NEXT_PUBLIC_` variable. |
+| `META_GRAPH_VERSION` | Optional. Meta API version, default `v25.0`. Only change it if Meta retires that version. |
 | `CRON_SECRET` | Long random string. Only needed once meal-prep subscriptions are switched on. |
 
 ### Coming-soon pre-orders (all optional except the first two)
