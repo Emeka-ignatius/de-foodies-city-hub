@@ -64,6 +64,7 @@ function WhatsAppUpdate({ o }: { o: AdminOrderRow }) {
     // eslint-disable-next-line react-hooks/purity -- the time left only needs to be right when the button is drawn
     readyText: prepWindowText((Date.now() - Math.max(new Date(o.paidAt ?? o.createdAt).getTime(), o.scheduledFor ? Date.parse(o.scheduledFor) : 0)) / 60000),
     scheduledText: o.scheduledFor ? lagosWhen(o.scheduledFor) : null,
+    referral: o.referral ?? null,
   });
   if (!text || !o.customerPhone || !UPDATE_LABEL[o.status]) return null;
   return (

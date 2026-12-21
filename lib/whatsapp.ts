@@ -206,6 +206,14 @@ export interface OrderUpdateInput {
   readyText?: string | null;
   /** The customer chose to have it cooked later: "Saturday at 10am" */
   scheduledText?: string | null;
+  /** Their own referral code, added to the last message (food on its way / ready to collect). Null when it's off. */
+  referral?: { code: string; link: string; friendAmount: number; rewardAmount: number } | null;
+}
+
+/** "P.S." line inviting them to share their code. Empty when there's no offer. */
+function referralLine(r: OrderUpdateInput["referral"]): string {
+  if (!r) return "";
+  return `\n\nP.S. Know someone who'd love this? Share your code *${r.code}*: they get ${naira(r.friendAmount)} off their first order, and you get ${naira(r.rewardAmount)} off your next one once theirs is delivered. Their link: ${r.link}`;
 }
 
 /**
@@ -235,11 +243,11 @@ export function orderUpdateMessage(o: OrderUpdateInput): string | null {
     }
     case "READY":
       return pickup
-        ? `Hi ${first}! Your order ${ref} is packed and ready to collect${o.branchName ? ` at ${o.branchName}` : ""}. See you soon! 🛍️`
+        ? `Hi ${first}! Your order ${ref} is packed and ready to collect${o.branchName ? ` at ${o.branchName}` : ""}. See you soon! 🛍️${referralLine(o.referral)}`
         : `Hi ${first}! Your order ${ref} is packed and ready. A rider is picking it up now. 🛵${follow}`;
     case "OUT_FOR_DELIVERY": {
       const rider = o.rider?.name ? `\n\nYour rider is ${o.rider.name}${o.rider.phone ? ` (${o.rider.phone})` : ""}.` : "";
-      return `Hi ${first}! Your order ${ref} is on its way to you. 🛵${rider}${follow}\n\nPlease keep your phone close so the rider can reach you.`;
+      return `Hi ${first}! Your order ${ref} is on its way to you. 🛵${rider}${follow}\n\nPlease keep your phone close so the rider can reach you.${referralLine(o.referral)}`;
     }
     default:
       return null;

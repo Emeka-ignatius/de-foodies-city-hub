@@ -12,6 +12,7 @@ import { sourceLabel } from "./attribution";
 import { trackingPath } from "./guest-access";
 import { appUrl } from "./mail";
 import { computePayable } from "./pricing";
+import { referralOfferForOrder, type ReferralOffer } from "./referral-service";
 
 const PAGE_SIZE = 25;
 
@@ -106,7 +107,7 @@ export async function listAdminOrders(filters: AdminOrderFilters = {}, now: Date
       orderBy: { createdAt: "asc" },
       take: 200,
     });
-    const rows = live.map((o) => toRow(o, now)).filter((r) => r.runningLong);
+    const rows = await withReferrals(live.map((o) => toRow(o, now)).filter((r) => r.runningLong));
     return { rows, total: rows.length, page: 1, pageSize: rows.length || PAGE_SIZE, pages: 1 };
   }
 
@@ -114,7 +115,7 @@ export async function listAdminOrders(filters: AdminOrderFilters = {}, now: Date
     db.instantOrder.count({ where }),
     db.instantOrder.findMany({ where, include, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
   ]);
-  return { rows: orders.map((o) => toRow(o, now)), total, page, pageSize: PAGE_SIZE, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+  return { rows: await withReferrals(orders.map((o) => toRow(o, now))), total, page, pageSize: PAGE_SIZE, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
 }
 
 type OrderWithDetail = Prisma.InstantOrderGetPayload<{
@@ -191,7 +192,19 @@ function toRow(o: OrderWithDetail, now: Date) {
     history: o.statusHistory.map((h) => ({ status: h.status as string, note: h.note, by: h.changedByUser?.name ?? null, at: h.timestamp.toISOString() })),
   };
 }
-export type AdminOrderRow = ReturnType<typeof toRow>;
+export type AdminOrderRow = ReturnType<typeof toRow> & { referral?: ReferralOffer | null };
+
+/** The last WhatsApp message (on the way / ready to collect) carries the customer's referral code. */
+const lastMessageStep = (r: { status: string; fulfillmentType: string; paymentStatus: string }) =>
+  r.paymentStatus === "PAID" && (r.status === "OUT_FOR_DELIVERY" || (r.status === "READY" && r.fulfillmentType === "PICKUP"));
+
+/**
+ * Adds the customer's referral offer to orders at their last step. Only those: looking it up creates the customer's
+ * code, and that should happen for people whose food has arrived, not for everyone in the list.
+ */
+async function withReferrals(rows: ReturnType<typeof toRow>[]): Promise<AdminOrderRow[]> {
+  return Promise.all(rows.map(async (r) => (lastMessageStep(r) ? { ...r, referral: await referralOfferForOrder(r.orderNumber) } : r)));
+}
 
 // ───────────────────────── actions on an order ─────────────────────────
 

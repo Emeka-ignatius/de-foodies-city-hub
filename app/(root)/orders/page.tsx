@@ -5,7 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { TrackingClient } from "@/components/tracking/TrackingClient";
 import { ReferralCard } from "@/components/tracking/ReferralCard";
-import { myReferrals } from "@/lib/referral-service";
+import { myReferrals, referralOfferForOrder } from "@/lib/referral-service";
 import { getTrackingSnapshot, listMyOrders } from "@/lib/order-service";
 import type { ITrackingOrderSnapshot } from "@/lib/types";
 
@@ -39,11 +39,21 @@ export default async function OrderTrackingPage({
       hour: "numeric",
       minute: "2-digit",
     });
+    // Food has arrived: the happiest moment to ask them to share. Only for the customer (staff opening it see none).
+    const isCustomer = !session?.user || session.user.role === "CUSTOMER";
+    const referral = isCustomer && snapshot.status === "delivered" ? await referralOfferForOrder(snapshot.orderNumber) : null;
     return (
-      <TrackingClient
-        initialSnapshot={{ ...snapshot, placedAt } as unknown as ITrackingOrderSnapshot}
-        guestToken={session?.user ? undefined : guestToken}
-      />
+      <>
+        <TrackingClient
+          initialSnapshot={{ ...snapshot, placedAt } as unknown as ITrackingOrderSnapshot}
+          guestToken={session?.user ? undefined : guestToken}
+        />
+        {referral && (
+          <div id="refer" className="max-w-2xl mx-auto px-4 pb-12">
+            <ReferralCard offer={referral} rewards={[]} />
+          </div>
+        )}
+      </>
     );
   }
 
