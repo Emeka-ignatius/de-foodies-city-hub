@@ -3,10 +3,12 @@ import Link from "next/link";
 import { AdminOrdersList } from "../../../components/admin/AdminOrdersList";
 import { FULFILLMENT_TYPES, ORDER_STATUSES, getAttentionCounts, listAdminOrders, listDeliveryAgents } from "../../../lib/admin-orders-service";
 import { requirePageRole, ADMIN_ROLES } from "@/lib/page-guard";
+import { staffBranchId } from "@/lib/staff-branch";
+import { db } from "@/lib/db";
 
 export const dynamic = "force-dynamic";
 
-type Params = { status?: string; type?: string; q?: string; attention?: string; view?: string; page?: string };
+type Params = { status?: string; type?: string; q?: string; attention?: string; view?: string; page?: string; branch?: string };
 
 const STATUS_LABEL: Record<string, string> = {
   AWAITING_PAYMENT: "Awaiting payment",
@@ -22,13 +24,16 @@ const TYPE_LABEL: Record<string, string> = { DELIVERY: "Delivery", PICKUP: "Pick
 const field = "h-10 px-3 rounded-lg bg-neutral-950 border border-neutral-700 text-white text-sm focus:outline-none focus:border-[#F29F05]";
 
 export default async function AdminOrdersPage({ searchParams }: { searchParams: Promise<Params> }) {
-  await requirePageRole(ADMIN_ROLES, "/admin/orders"); // must run before any data loads (see lib/page-guard.ts)
+  const user = await requirePageRole(ADMIN_ROLES, "/admin/orders"); // must run before any data loads (see lib/page-guard.ts)
   const p = await searchParams;
   const attention = p.attention === "long" || p.attention === "refund" ? p.attention : undefined;
   const view = p.view === "today" || p.view === "active" ? p.view : undefined;
+  // An admin tied to a branch sees that branch only; everyone else can pick one.
+  const [myBranch, branches] = await Promise.all([staffBranchId(user.id), db.branch.findMany({ orderBy: { createdAt: "asc" }, select: { id: true, name: true } })]);
+  const branch = myBranch ?? (branches.some((b) => b.id === p.branch) ? p.branch : undefined);
   const [{ rows, total, page, pages }, counts, agents] = await Promise.all([
-    listAdminOrders({ status: p.status, type: p.type, q: p.q, attention, view, page: Number(p.page) || 1 }),
-    getAttentionCounts(),
+    listAdminOrders({ status: p.status, type: p.type, q: p.q, attention, view, branch, page: Number(p.page) || 1 }),
+    getAttentionCounts(new Date(), branch),
     listDeliveryAgents(),
   ]);
 
@@ -77,10 +82,20 @@ export default async function AdminOrdersPage({ searchParams }: { searchParams: 
             </option>
           ))}
         </select>
+        {branches.length > 1 && !myBranch && (
+          <select name="branch" defaultValue={branch ?? ""} aria-label="Branch" className={field}>
+            <option value="">All branches</option>
+            {branches.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        )}
         <button type="submit" className="h-10 px-4 rounded-lg bg-[#F29F05] text-[#2A0505] text-xs font-extrabold hover:bg-[#D98C00]">
           Filter
         </button>
-        {(p.q || p.status || p.type || attention || view) && (
+        {(p.q || p.status || p.type || p.branch || attention || view) && (
           <Link href="/admin/orders" className="text-xs font-bold text-neutral-400 hover:underline pb-3">
             Clear
           </Link>

@@ -11,6 +11,7 @@ import {
   listKitchenOrders,
   reportDeliveryIssue,
 } from "../lib/order-service";
+import { staffBranchId } from "../lib/staff-branch";
 
 const DELIVERY_ROLES = ["DELIVERY_AGENT", "ADMIN", "SYSTEM_ADMIN"];
 
@@ -28,7 +29,7 @@ function friendly(err: unknown): never {
 export async function getDeliveryQueueAction() {
   const session = await auth();
   if (!session?.user || !DELIVERY_ROLES.includes(session.user.role)) throw new Error("Unauthorized");
-  return listDeliveryOrders({ id: session.user.id, role: session.user.role });
+  return listDeliveryOrders({ id: session.user.id, role: session.user.role }, await staffBranchId(session.user.id));
 }
 
 export async function claimDeliveryAction(orderId: string) {
@@ -69,7 +70,7 @@ export async function getKitchenQueueAction() {
   if (!session?.user || !["KITCHEN_STAFF", "ADMIN", "SYSTEM_ADMIN"].includes(session.user.role)) {
     throw new Error("Unauthorized");
   }
-  return listKitchenOrders();
+  return listKitchenOrders(await staffBranchId(session.user.id));
 }
 
 export async function setBranchActiveAction(branchId: string, isActive: boolean) {

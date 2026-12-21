@@ -90,6 +90,32 @@ export async function referralOfferFor(email: string | null | undefined, name?: 
   }
 }
 
+/**
+ * The offer for the customer behind a paid order (used on the tracking page once it's delivered, and in the last
+ * WhatsApp message staff send). Works for guests too: codes belong to the email address.
+ */
+export async function referralOfferForOrder(orderNumber: string): Promise<ReferralOffer | null> {
+  try {
+    const o = await db.instantOrder.findUnique({
+      where: { orderNumber },
+      select: { paymentStatus: true, guestEmail: true, guestName: true, user: { select: { email: true, name: true } } },
+    });
+    if (!o || o.paymentStatus !== PaymentStatus.PAID) return null;
+    const email = o.guestEmail ?? o.user?.email;
+    // Pre-orders made before launch carry a placeholder address, not the customer's real one.
+    if (!email || email.endsWith("@preorder.defoodiescityhub.com")) return null;
+    return await referralOfferFor(email, o.guestName ?? o.user?.name);
+  } catch (err) {
+    console.error("[referral] couldn't load the offer for an order:", err);
+    return null;
+  }
+}
+
+/** The words friends see, shared by the card, the emails and WhatsApp. */
+export function referralShareText(offer: Pick<ReferralOffer, "code" | "link" | "friendAmount">): string {
+  return `I order my food from De-Foodies City Hub. Get ₦${offer.friendAmount.toLocaleString("en-NG")} off your first order with my code ${offer.code}: ${offer.link}`;
+}
+
 /** For "My Orders": the offer (only once they've paid for an order) and any thank-you codes not used yet. */
 export async function myReferrals(user: { id: string; email?: string | null; name?: string | null }) {
   const nothing = { offer: null as ReferralOffer | null, rewards: [] as { code: string; amount: number; minOrder: number | null; endsAt: string }[] };

@@ -19,7 +19,14 @@ export interface KitchenOrderFeedItem {
   items?: { quantity: number; name: string; extras: string[] }[];
   paidAt?: string;
   preparingAt?: string | null;
+  /** The customer asked for it to be cooked later: it waits under "Coming up" until then */
+  scheduledFor?: string | null;
+  branchName?: string;
 }
+
+/** Paid, not started, and booked for later than now. */
+const isUpcoming = (o: KitchenOrderFeedItem, now: number) => o.status === "CONFIRMED" && !!o.scheduledFor && Date.parse(o.scheduledFor) > now;
+const startsAt = (iso: string) => new Date(iso).toLocaleString("en-NG", { weekday: "short", hour: "numeric", minute: "2-digit", timeZone: "Africa/Lagos" });
 
 /** The one step this screen can take for an order, if any. Delivery orders hand over to the delivery agent at READY. */
 function nextStep(o: KitchenOrderFeedItem): { to: KitchenOrderFeedItem["status"]; label: string } | null {
@@ -132,6 +139,7 @@ export const KitchenLiveFeed: React.FC<{ initialOrders?: KitchenOrderFeedItem[] 
     let alert: "new" | "warn" | null = null;
     const seen = lastClock.current;
     for (const o of orders) {
+      if (isUpcoming(o, now)) continue; // rings as a new order when it's due
       const c = clockOf(o, now).clock;
       const was = seen.get(o.id);
       if (was === undefined && (c === "waiting" || c === "start-now")) alert = alert ?? "new";
@@ -190,7 +198,11 @@ export const KitchenLiveFeed: React.FC<{ initialOrders?: KitchenOrderFeedItem[] 
     }
   };
 
-  const late = orders.filter((o) => clockOf(o, now).clock === "late").length;
+  const active = orders.filter((o) => !isUpcoming(o, now));
+  const upcoming = orders.filter((o) => isUpcoming(o, now));
+  const late = active.filter((o) => clockOf(o, now).clock === "late").length;
+  // Name the branch on each card only when this screen shows more than one (an admin watching every kitchen).
+  const manyBranches = new Set(orders.map((o) => o.branchName).filter(Boolean)).size > 1;
 
   return (
     <div className="rounded-2xl border border-neutral-800 bg-neutral-900/40 p-6">
@@ -208,7 +220,7 @@ export const KitchenLiveFeed: React.FC<{ initialOrders?: KitchenOrderFeedItem[] 
         </div>
         <div className="flex items-center gap-3">
           {late > 0 && <span className="rounded-full bg-red-500 px-3 py-1 text-xs font-extrabold text-white">{late} late</span>}
-          <span className="text-xs text-neutral-400 font-semibold">In the queue: {orders.length}</span>
+          <span className="text-xs text-neutral-400 font-semibold">In the queue: {active.length}</span>
           <button
             type="button"
             onClick={toggleSound}
@@ -226,9 +238,9 @@ export const KitchenLiveFeed: React.FC<{ initialOrders?: KitchenOrderFeedItem[] 
       </p>
 
       {error && <p className="mb-4 text-sm text-red-400">{error}</p>}
-      {orders.length === 0 && <p className="text-sm text-neutral-500">No active orders. New paid orders appear here instantly.</p>}
+      {active.length === 0 && <p className="text-sm text-neutral-500">No active orders. New paid orders appear here instantly.</p>}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {orders.map((ord) => {
+        {active.map((ord) => {
           const t = clockOf(ord, now);
           const style = CLOCK_STYLE[t.clock];
           const step = nextStep(ord);
@@ -243,6 +255,7 @@ export const KitchenLiveFeed: React.FC<{ initialOrders?: KitchenOrderFeedItem[] 
                       <p className="text-xs font-bold text-neutral-400">
                         {WHERE[ord.fulfillmentType]}
                         {ord.fulfillmentType === "DINE_IN" && ord.tableNumber ? ` · ${ord.tableNumber}` : ""}
+                        {manyBranches && ord.branchName ? ` · ${ord.branchName}` : ""}
                       </p>
                     )}
                   </div>
@@ -296,6 +309,30 @@ export const KitchenLiveFeed: React.FC<{ initialOrders?: KitchenOrderFeedItem[] 
           );
         })}
       </div>
+
+      {upcoming.length > 0 && (
+        <div className="mt-8">
+          <h4 className="text-sm font-extrabold text-white">Coming up ({upcoming.length})</h4>
+          <p className="mb-3 text-xs text-neutral-500">
+            Paid orders the customer asked us to cook later. Each one moves into the queue, with its own countdown and alarm, when it&apos;s due.
+          </p>
+          <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {upcoming.map((o) => (
+              <li key={o.id} className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-extrabold text-white">#{o.orderNumber.slice(-6)}</p>
+                  <span className="rounded-full bg-violet-500/20 px-2.5 py-0.5 text-[11px] font-extrabold text-violet-200">Starts {startsAt(o.scheduledFor!)}</span>
+                </div>
+                <p className="text-xs font-bold text-neutral-400">
+                  {o.fulfillmentType ? WHERE[o.fulfillmentType] : ""}
+                  {manyBranches && o.branchName ? ` · ${o.branchName}` : ""}
+                </p>
+                <p className="mt-2 text-xs text-neutral-300">{o.items?.length ? o.items.map((i) => `${i.quantity}× ${i.name}`).join(", ") : `${o.itemsCount} dishes`}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 };

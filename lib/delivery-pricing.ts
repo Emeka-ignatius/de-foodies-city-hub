@@ -2,6 +2,8 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { db } from "./db";
 import { DELIVERY_FEE_NAIRA } from "./pricing";
 import { businessWhatsApp } from "./whatsapp";
+import { isSoldOut } from "./branch-availability";
+import { planDelivery, pickStop, type DeliveryPlan, type RoutableBranch } from "./branch-routing";
 
 /**
  * Delivery pricing with Google (address → map point) and Chowdeck (map point → fee, and the rider booking).
@@ -208,23 +210,35 @@ export async function geocodeAddress(
 
 // ───────────────────────────── pickup point ─────────────────────────────
 
-/**
- * Where riders collect from. KITCHEN_LOCATION ("6.4355,3.4567") wins; otherwise the branch address is looked up on
- * Google once and saved on the branch, so it's never looked up again.
- */
-export async function pickupPoint(branchId?: string): Promise<{ lat: number; lng: number; name: string; phone: string | null } | null> {
-  const branch = branchId
-    ? await db.branch.findUnique({ where: { id: branchId } })
-    : ((await db.branch.findFirst({ where: { isActive: true }, orderBy: { createdAt: "asc" } })) ?? (await db.branch.findFirst({ orderBy: { createdAt: "asc" } })));
-
+/** KITCHEN_LOCATION ("6.4355,3.4567"), the old single-kitchen setting. Null when unset or malformed. */
+function fixedKitchen(): { lat: number; lng: number } | null {
   const fixed = (process.env.KITCHEN_LOCATION || "").split(",").map((n) => Number(n.trim()));
-  if (fixed.length === 2 && fixed.every((n) => Number.isFinite(n) && n !== 0)) {
-    return { lat: fixed[0], lng: fixed[1], name: branch?.name ?? "De-Foodies City Hub", phone: branch?.phone ?? null };
-  }
-  if (!branch) return null;
-  if (branch.latitude != null && branch.longitude != null) {
+  return fixed.length === 2 && fixed.every((n) => Number.isFinite(n) && n !== 0) ? { lat: fixed[0], lng: fixed[1] } : null;
+}
+
+/**
+ * Where riders collect from. The branch's own map pin (set on the admin Branches page) wins. A branch without one
+ * falls back to KITCHEN_LOCATION if it's the main (first) branch, and otherwise its address is looked up on Google
+ * once and saved on the branch, so it's never looked up again.
+ */
+export async function pickupPoint(
+  branchId?: string,
+  known?: { id: string; name: string; address: string; phone: string | null; latitude: number | null; longitude: number | null; createdAt: Date }
+): Promise<{ lat: number; lng: number; name: string; phone: string | null } | null> {
+  const branch =
+    known ??
+    (branchId
+      ? await db.branch.findUnique({ where: { id: branchId } })
+      : ((await db.branch.findFirst({ where: { isActive: true }, orderBy: { createdAt: "asc" } })) ?? (await db.branch.findFirst({ orderBy: { createdAt: "asc" } }))));
+
+  if (branch?.latitude != null && branch.longitude != null) {
     return { lat: branch.latitude, lng: branch.longitude, name: branch.name, phone: branch.phone };
   }
+  const fixed = fixedKitchen();
+  if (fixed && (!branch || (await isMainBranch(branch.id)))) {
+    return { ...fixed, name: branch?.name ?? "De-Foodies City Hub", phone: branch?.phone ?? null };
+  }
+  if (!branch) return null;
   try {
     const [p] = await geocodeAddress(branch.address);
     await db.branch.update({ where: { id: branch.id }, data: { latitude: p.lat, longitude: p.lng } });
@@ -233,6 +247,48 @@ export async function pickupPoint(branchId?: string): Promise<{ lat: number; lng
     console.error(`[delivery] Couldn't place branch "${branch.name}" on the map:`, err);
     return null;
   }
+}
+
+/** The first branch ever created: the original kitchen, where KITCHEN_LOCATION belongs. */
+async function isMainBranch(branchId: string): Promise<boolean> {
+  const first = await db.branch.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true } });
+  return first?.id === branchId;
+}
+
+// ───────────────────────────── which kitchen cooks it ─────────────────────────────
+
+/**
+ * Every open-for-business branch with its distance to this point and whether it can cook these dishes. Unpinned
+ * branches are placed once (see pickupPoint), so this is database reads after the first time.
+ */
+export async function routableBranches(point: { lat: number; lng: number }, menuItemIds: string[], now = new Date()): Promise<RoutableBranch[]> {
+  const ids = [...new Set(menuItemIds)];
+  const [branches, items, rows] = await Promise.all([
+    db.branch.findMany({ where: { isActive: true }, orderBy: { createdAt: "asc" } }),
+    ids.length ? db.menuItem.findMany({ where: { id: { in: ids } }, select: { id: true, isAvailable: true } }) : Promise.resolve([]),
+    ids.length ? db.branchMenuItem.findMany({ where: { menuItemId: { in: ids } }, select: { branchId: true, menuItemId: true, isAvailableAtBranch: true, soldOutUntil: true } }) : Promise.resolve([]),
+  ]);
+  const everywhereOk = ids.every((id) => items.find((m) => m.id === id)?.isAvailable);
+
+  return Promise.all(
+    branches.map(async (b) => {
+      const mine = rows.filter((r) => r.branchId === b.id);
+      const onMenu = everywhereOk && mine.every((r) => r.isAvailableAtBranch);
+      const from = await pickupPoint(b.id, b);
+      return {
+        id: b.id,
+        name: b.name,
+        hours: { openDays: b.openDays, opensAt: b.opensAt, closesAt: b.closesAt },
+        km: from ? roadKm(from, point) : null,
+        canCookLater: onMenu,
+        canCookNow: onMenu && !mine.some((r) => isSoldOut(r.soldOutUntil, now)),
+      };
+    })
+  );
+}
+
+export async function deliveryPlan(point: { lat: number; lng: number }, menuItemIds: string[], now = new Date()): Promise<DeliveryPlan> {
+  return planDelivery(await routableBranches(point, menuItemIds, now), now);
 }
 
 // ───────────────────────────── Chowdeck ─────────────────────────────
@@ -370,6 +426,12 @@ export async function deliveryChoices(point: { lat: number; lng: number }, opts:
 export interface PricedDelivery {
   feeNaira: number;
   point: DeliveryPoint | null;
+  /** The kitchen that cooks it, when the order was routed. Null = the branch the order was sent with (old path). */
+  branchId?: string | null;
+  /** Set when the customer chose to have it cooked later, at a branch that opens then */
+  scheduledFor?: Date | null;
+  /** Routing found no kitchen open now and the customer asked for "now": when and where it could be cooked instead */
+  closedNow?: { branchName: string; at: Date } | null;
   /** Who will deliver: Chowdeck or our own rider. Null when the standard fee applies (no location, nobody priced it). */
   courier: CourierId | null;
   /** "chowdeck"/"own": priced for this address. "flat": the standard fee. */
@@ -383,18 +445,38 @@ export interface PricedDelivery {
  */
 export async function priceDelivery(
   token: string | undefined | null,
-  opts: { branchId?: string; orderKobo?: number; courier?: CourierId | null } = {}
+  opts: {
+    branchId?: string;
+    orderKobo?: number;
+    courier?: CourierId | null;
+    /** Route to the nearest kitchen that can cook these dishes (normal checkout). Left out: use branchId. */
+    route?: { menuItemIds: string[]; when?: "now" | "later" };
+  } = {}
 ): Promise<PricedDelivery> {
   const loc = verifyLocation(token);
   const point = loc && loc !== "flat" ? loc : null;
   const flat: PricedDelivery = { feeNaira: DELIVERY_FEE_NAIRA, point, courier: null, source: "flat" };
-  if (!point || !isLiveDeliveryPricing()) return flat;
+  if (!point) return flat;
+
+  let routed: { branchId: string; scheduledFor: Date | null } | null = null;
+  if (opts.route) {
+    try {
+      const plan = await deliveryPlan(point, opts.route.menuItemIds);
+      const pick = pickStop(plan, opts.route.when);
+      if (pick) routed = { branchId: pick.stop.branchId, scheduledFor: pick.at };
+      else if (plan.later) return { ...flat, closedNow: { branchName: plan.later.branchName, at: plan.later.at } };
+    } catch (err) {
+      console.error("[delivery] Couldn't route the order to a branch:", err);
+    }
+  }
+  const withRoute = (p: PricedDelivery): PricedDelivery => (routed ? { ...p, branchId: routed.branchId, scheduledFor: routed.scheduledFor } : p);
+  if (!isLiveDeliveryPricing()) return withRoute(flat);
   try {
-    const { choices } = await deliveryChoices(point, opts);
+    const { choices } = await deliveryChoices(point, { ...opts, branchId: routed?.branchId ?? opts.branchId });
     const pick = choices.find((c) => c.id === opts.courier) ?? choices.find((c) => c.id === "chowdeck") ?? choices[0];
-    return pick ? { feeNaira: pick.feeNaira, point, courier: pick.id, source: pick.id } : flat;
+    return withRoute(pick ? { feeNaira: pick.feeNaira, point, courier: pick.id, source: pick.id } : flat);
   } catch {
-    return flat;
+    return withRoute(flat);
   }
 }
 
@@ -472,9 +554,8 @@ export function courierLabel(status: string | null | undefined): string | null {
 
 /** Kitchen point if we already know it: never triggers a Google lookup (safe on every tracking refresh). */
 export function knownPickupPoint(branch: { latitude: number | null; longitude: number | null } | null): { lat: number; lng: number } | null {
-  const fixed = (process.env.KITCHEN_LOCATION || "").split(",").map((n) => Number(n.trim()));
-  if (fixed.length === 2 && fixed.every((n) => Number.isFinite(n) && n !== 0)) return { lat: fixed[0], lng: fixed[1] };
-  return branch?.latitude != null && branch.longitude != null ? { lat: branch.latitude, lng: branch.longitude } : null;
+  if (branch?.latitude != null && branch.longitude != null) return { lat: branch.latitude, lng: branch.longitude };
+  return fixedKitchen();
 }
 
 /**

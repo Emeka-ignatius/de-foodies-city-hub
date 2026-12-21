@@ -8,6 +8,7 @@
 
 import React, { useState } from "react";
 import { AddressSearch, type LocatedAddress } from "@/components/delivery/AddressSearch";
+import { PREP_RANGE } from "@/lib/prep-time";
 
 export type FulfillmentType = "DELIVERY" | "PICKUP" | "DINE_IN";
 
@@ -27,6 +28,15 @@ export interface FulfillmentData {
 export interface BranchOption {
   id: string;
   name: string;
+  address?: string;
+  /** "Sat & Sun, 10am–8pm" */
+  hoursText?: string;
+  /** Cooking right now */
+  open?: boolean;
+  /** "Open now" / "Opens Saturday at 10am" */
+  statusText?: string;
+  /** When a closed branch starts cooking, e.g. "Saturday at 10am" */
+  nextText?: string | null;
 }
 
 export interface TableOption {
@@ -47,6 +57,8 @@ interface Props {
   tables: TableOption[] | null;
   /** Which ways of ordering are switched on; with only one, the picker is hidden */
   allowedTypes: FulfillmentType[];
+  /** The dishes in the cart: delivery goes to the nearest kitchen that can cook them all */
+  menuItemIds?: string[];
 }
 
 const TABS: { id: FulfillmentType; label: string }[] = [
@@ -158,7 +170,11 @@ export const FulfillmentSelector: React.FC<Props> = ({
   branches,
   tables,
   allowedTypes,
+  menuItemIds,
 }) => {
+  const pickedBranch = branches.find((b) => b.id === value.branchId);
+  // Dine-in needs a kitchen that's open now; pickup can be from a closed one, ready when it opens.
+  const dineInBranches = branches.filter((b) => b.open !== false);
   const setType = (type: FulfillmentType) =>
     onChange({ ...value, type });
 
@@ -215,6 +231,7 @@ export const FulfillmentSelector: React.FC<Props> = ({
         <div className="space-y-4">
           <FieldWrapper label="Delivery Address" error={errors.address} field="address">
             <AddressSearch
+              menuItemIds={menuItemIds}
               value={value.address ?? ""}
               onChange={(v) => set("address", v)}
               located={value.location ?? null}
@@ -243,10 +260,61 @@ export const FulfillmentSelector: React.FC<Props> = ({
         </div>
       )}
 
-      {/* ── Pickup fields ── */}
-      {(value.type === "PICKUP" || value.type === "DINE_IN") && (
+      {/* ── Pickup: every branch, with whether it's cooking now. A closed one gets the order ready when it opens. ── */}
+      {value.type === "PICKUP" && (
+        <FieldWrapper label="Pick up from" error={errors.branchId} field="branchId">
+          <div className="grid gap-2" role="radiogroup" aria-label="Pick-up branch">
+            {branches.map((b) => {
+              const on = value.branchId === b.id;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => set("branchId", b.id)}
+                  className="w-full text-left rounded-xl px-4 py-3 transition-colors"
+                  style={{
+                    background: on ? "var(--brand-surface-high)" : "transparent",
+                    border: `${on ? 2 : 1}px solid ${on ? "var(--brand-primary)" : errors.branchId ? "var(--brand-error)" : "var(--brand-outline-variant)"}`,
+                  }}
+                >
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="text-sm font-bold" style={{ color: "var(--brand-on-surface)" }}>
+                      {b.name}
+                    </span>
+                    {b.statusText && (
+                      <span className="shrink-0 text-[11px] font-bold" style={{ color: b.open ? "#22c55e" : "var(--brand-secondary-text)" }}>
+                        {b.statusText}
+                      </span>
+                    )}
+                  </span>
+                  {b.address && (
+                    <span className="mt-0.5 block text-xs" style={{ color: "var(--brand-secondary-text)" }}>
+                      {b.address}
+                    </span>
+                  )}
+                  {b.hoursText && b.hoursText !== "Every day" && (
+                    <span className="mt-0.5 block text-xs" style={{ color: "var(--brand-secondary-text)" }}>
+                      Cooks {b.hoursText}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {pickedBranch && pickedBranch.open === false && pickedBranch.nextText && (
+            <p className="mt-2 text-xs font-bold" style={{ color: "var(--brand-primary)" }}>
+              This kitchen is closed right now. Pay now and we&apos;ll start cooking {pickedBranch.nextText}, so it&apos;s ready about {PREP_RANGE} later.
+            </p>
+          )}
+        </FieldWrapper>
+      )}
+
+      {/* ── Dine-in: open branches only ── */}
+      {value.type === "DINE_IN" && (
         <div>
-          <FieldWrapper label={value.type === "PICKUP" ? "Pick-up Branch" : "Branch"} error={errors.branchId} field="branchId">
+          <FieldWrapper label="Branch" error={errors.branchId} field="branchId">
             <div
               className="relative rounded-xl"
               style={{
@@ -263,7 +331,7 @@ export const FulfillmentSelector: React.FC<Props> = ({
                 <option value="" disabled>
                   Select a branch…
                 </option>
-                {branches.map((b) => (
+                {dineInBranches.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.name}
                   </option>

@@ -8,7 +8,8 @@ import { chowdeckStatus, courierLabel, courierStepFor, knownPickupPoint, rideMin
 import { emailOrderAlert, emailOrderConfirmed, emailOrderStatus } from "./order-emails";
 import { verifyGuestTrackingToken } from "./guest-access";
 import { rewardReferrer } from "./referral-service";
-import { prepWindowLeft, prepWindowText } from "./prep-time";
+import { cookFrom, prepWindowLeft, prepWindowText } from "./prep-time";
+import { whenText } from "./branch-hours";
 
 async function emit(orderNumber: string, type: "order.paid" | "order.status" | "order.issue") {
   const o = await db.instantOrder.findUnique({
@@ -148,10 +149,15 @@ const ACTIVE_STATUSES = [
   FulfillmentStatus.OUT_FOR_DELIVERY,
 ];
 
-export async function listKitchenOrders() {
+/**
+ * The kitchen queue. `branchId` limits it to one branch (staff tied to a branch). Orders scheduled for later are
+ * included with their time, so the screen can list them as "coming up" and start their clock when they're due.
+ */
+export async function listKitchenOrders(branchId: string | null = null) {
   const rows = await db.instantOrder.findMany({
-    where: { status: { in: ACTIVE_STATUSES }, paymentStatus: PaymentStatus.PAID, preorderHold: false },
+    where: { status: { in: ACTIVE_STATUSES }, paymentStatus: PaymentStatus.PAID, preorderHold: false, ...(branchId ? { branchId } : {}) },
     include: {
+      branch: { select: { name: true } },
       items: { select: { quantity: true, itemNameSnapshot: true, modifiersSnapshotJson: true } },
       statusHistory: { where: { status: { in: [FulfillmentStatus.CONFIRMED, FulfillmentStatus.PREPARING] } }, select: { status: true, timestamp: true }, orderBy: { timestamp: "asc" } },
     },
@@ -169,8 +175,11 @@ export async function listKitchenOrders() {
     tableNumber: o.tableNumber,
     /** What to cook, with the customer's choices */
     items: o.items.map((i) => ({ quantity: i.quantity, name: i.itemNameSnapshot, extras: modNames(i.modifiersSnapshotJson) })),
-    /** The customer's clock starts here (payment confirmed); the cooking clock when someone tapped Preparing */
-    paidAt: (o.statusHistory.find((h) => h.status === FulfillmentStatus.CONFIRMED)?.timestamp ?? o.createdAt).toISOString(),
+    /** The customer's clock starts here: payment confirmed, or the scheduled time if later. Cooking clock: Preparing. */
+    paidAt: cookFrom(o.statusHistory.find((h) => h.status === FulfillmentStatus.CONFIRMED)?.timestamp ?? o.createdAt, o.scheduledFor).toISOString(),
+    /** Cook-later orders: when the kitchen should start */
+    scheduledFor: o.scheduledFor?.toISOString() ?? null,
+    branchName: o.branch.name,
     preparingAt: o.statusHistory.find((h) => h.status === FulfillmentStatus.PREPARING)?.timestamp.toISOString() ?? null,
   }));
 }
@@ -270,7 +279,10 @@ export async function getTrackingSnapshot(orderNumber: string, viewer: { id: str
   const customer = o.deliveryLat != null && o.deliveryLng != null ? { lat: o.deliveryLat, lng: o.deliveryLng } : null;
   const ride = kitchen && customer ? rideMinutes(kitchen, customer) : null;
   // Food is cooked after the order, so the promise is 45–60 mins from when it was placed (lib/prep-time.ts).
-  const left = prepWindowLeft((Date.now() - o.createdAt.getTime()) / 60000);
+  // A cook-later order's clock starts at its scheduled time, not when it was paid.
+  const cookStart = cookFrom(o.createdAt, o.scheduledFor);
+  const waitingToCook = cookStart.getTime() > Date.now() && o.status === FulfillmentStatus.CONFIRMED;
+  const left = prepWindowLeft((Date.now() - cookStart.getTime()) / 60000);
   const step = STATUS_TO_STEP[o.status];
   const inKitchen = step === "confirmed" || step === "preparing";
 
@@ -301,10 +313,12 @@ export async function getTrackingSnapshot(orderNumber: string, viewer: { id: str
     awaitingPayment: o.status === FulfillmentStatus.AWAITING_PAYMENT,
     estimatedMinutesRemaining: left.max,
     /** What is left of the 45–60 mins, e.g. "45–60 mins", "12–27 mins", "almost ready" */
-    readyText: prepWindowText((Date.now() - o.createdAt.getTime()) / 60000),
+    readyText: prepWindowText((Date.now() - cookStart.getTime()) / 60000),
+    /** Cook-later orders not started yet: "Saturday at 10am" */
+    scheduledText: waitingToCook ? whenText(cookStart) : undefined,
     /** Kitchen still to finish + the ride, as a range; null when we don't know both points */
-    etaMinutes: o.fulfillmentType === "DELIVERY" && ride != null ? (inKitchen ? left.min : 0) + ride : null,
-    etaMaxMinutes: o.fulfillmentType === "DELIVERY" && ride != null ? (inKitchen ? left.max + ride : ride + 10) : null,
+    etaMinutes: o.fulfillmentType === "DELIVERY" && ride != null && !waitingToCook ? (inKitchen ? left.min : 0) + ride : null,
+    etaMaxMinutes: o.fulfillmentType === "DELIVERY" && ride != null && !waitingToCook ? (inKitchen ? left.max + ride : ride + 10) : null,
     map: o.fulfillmentType === "DELIVERY" ? { kitchen, customer } : null,
     courier: o.courierReference
       ? { label: courierLabel(o.courierStatus), riderName: o.courierRiderName, riderPhone: o.courierRiderPhone }
@@ -356,11 +370,12 @@ export async function listMyOrders(userId: string) {
  * The delivery queue for one person. A delivery agent sees deliveries that are ready and not yet taken (to claim)
  * plus the ones they have taken; an admin sees every open delivery and who has it.
  */
-export async function listDeliveryOrders(viewer: { id: string; role: string }) {
+export async function listDeliveryOrders(viewer: { id: string; role: string }, branchId: string | null = null) {
   const isAgent = viewer.role === "DELIVERY_AGENT";
   const rows = await db.instantOrder.findMany({
     where: {
       fulfillmentType: "DELIVERY",
+      ...(branchId ? { branchId } : {}),
       paymentStatus: PaymentStatus.PAID,
       status: { in: [FulfillmentStatus.READY, FulfillmentStatus.OUT_FOR_DELIVERY] },
       ...(isAgent

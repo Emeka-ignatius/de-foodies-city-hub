@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { addStaffAction, changeStaffRoleAction, resendStaffInviteAction, setStaffActiveAction } from "@/actions/staff";
+import { addStaffAction, changeStaffRoleAction, resendStaffInviteAction, setStaffActiveAction, setStaffBranchAction } from "@/actions/staff";
 import { unwrap, type ActionResult } from "@/lib/action-result";
 import type { StaffRow } from "@/lib/staff-service";
 
@@ -20,9 +20,11 @@ const LABEL: Record<string, string> = {
 interface Props {
   staff: StaffRow[];
   me: { id: string; role: string };
+  /** With more than one, each member can be linked to the branch they work at */
+  branches?: { id: string; name: string }[];
 }
 
-export const StaffAdmin: React.FC<Props> = ({ staff, me }) => {
+export const StaffAdmin: React.FC<Props> = ({ staff, me, branches = [] }) => {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -152,6 +154,29 @@ export const StaffAdmin: React.FC<Props> = ({ staff, me }) => {
                 ) : (
                   <span className="text-xs font-bold text-neutral-300 w-44">{LABEL[s.role]}</span>
                 )}
+
+                {branches.length > 1 &&
+                  (can ? (
+                    <select
+                      aria-label={`Branch for ${s.name || s.email}`}
+                      className={`${field} w-40`}
+                      value={s.branchId ?? ""}
+                      disabled={busy}
+                      onChange={(e) => {
+                        const id = e.target.value || null;
+                        run(() => setStaffBranchAction(s.id, id), () => (id ? `Now sees ${branches.find((b) => b.id === id)?.name} orders only` : "Now sees every branch"));
+                      }}
+                    >
+                      <option value="">All branches</option>
+                      {branches.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <span className="text-xs text-neutral-400 w-40">{branches.find((b) => b.id === s.branchId)?.name ?? "All branches"}</span>
+                  ))}
 
                 {can && (
                   <>

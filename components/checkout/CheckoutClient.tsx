@@ -48,7 +48,7 @@ export const CheckoutClient: React.FC<{
   const [fulfillmentBase, setFulfillment] = useState<FulfillmentData>({
     type: "DELIVERY",
     aptFloor: "",
-    branchId: branches[0]?.id ?? "",
+    branchId: (branches.find((b) => b.open !== false) ?? branches[0])?.id ?? "",
     tableId: "",
   });
   const fulfillment: FulfillmentData = { ...fulfillmentBase, address: delivery.address, location: delivery.located };
@@ -69,6 +69,8 @@ export const CheckoutClient: React.FC<{
   const [orderId, setOrderId] = useState<string | null>(null);
   /** A guest's finished order: where to follow it, and the proof that lets them save their details */
   const [guestOrder, setGuestOrder] = useState<{ trackPath: string; token: string } | null>(null);
+  /** Where the paid order is cooked and, if the customer chose later, when it starts */
+  const [placed, setPlaced] = useState<{ branchName: string; scheduledText: string | null } | null>(null);
 
   // Dine-in: show this branch's tables and keep them fresh (another party may sit down while you browse).
   const dineInBranch = fulfillmentBase.type === "DINE_IN" ? (fulfillmentBase.branchId ?? "") : "";
@@ -179,6 +181,13 @@ export const CheckoutClient: React.FC<{
         deliveryAddress: [fulfillment.address?.trim(), fulfillment.aptFloor?.trim()].filter(Boolean).join(", ") || undefined,
         deliveryLocation: fulfillment.type === "DELIVERY" ? fulfillment.location?.token : undefined,
         deliveryCourier: fulfillment.type === "DELIVERY" ? (fulfillment.location?.courier ?? undefined) : undefined,
+        // Cooked now, or when the kitchen opens: the customer saw and chose this (the server checks it again).
+        when:
+          fulfillment.type === "DELIVERY"
+            ? (fulfillment.location?.when ?? "now")
+            : fulfillment.type === "PICKUP" && branches.find((b) => b.id === fulfillment.branchId)?.open === false
+              ? "later"
+              : "now",
         tableId: fulfillment.type === "DINE_IN" ? fulfillment.tableId || undefined : undefined,
         // Who the order is for. Signed in: the server uses the account's own name and email, whatever is sent here.
         guestName: customer.name.trim() || undefined,
@@ -199,7 +208,12 @@ export const CheckoutClient: React.FC<{
 
       if (!result.ok) {
         setIsProcessing(false);
-        if (result.code === "BRANCH_CLOSED") {
+        if (result.code === "KITCHEN_CLOSED") {
+          // Opening hours moved on while they were checking out: show fresh options rather than a dead end.
+          if (fulfillment.type === "DELIVERY") setDeliveryLocation(null); // the address is searched again for fresh options
+          router.refresh();
+          setNotice({ kind: "warning", title: "That kitchen has just closed", message: `${result.message} You haven't been charged.` });
+        } else if (result.code === "BRANCH_CLOSED") {
           setNotice({ kind: "warning", title: "We're not taking orders right now", message: result.message, actionLabel: "Try again", action: "retry" });
         } else if (result.code === "TABLE_UNAVAILABLE" || result.code === "TABLE_REQUIRED") {
           // Someone else got there first (or none was chosen): refresh the list so they can pick another.
@@ -270,6 +284,7 @@ export const CheckoutClient: React.FC<{
               return;
             }
             setOrderId(created.orderNumber);
+            setPlaced({ branchName: created.branchName, scheduledText: created.scheduledText });
             setOrderSuccess(true);
             if (created.guestToken) {
               // A guest has no account to land in: stay here, show the confirmation and offer to save their details.
@@ -418,7 +433,15 @@ export const CheckoutClient: React.FC<{
           className="text-sm leading-relaxed mb-6"
           style={{ color: "var(--brand-secondary-text)" }}
         >
-          Your order <strong style={{ color: "var(--brand-on-surface)" }}>#{orderId}</strong> has been sent to our kitchen. It&apos;s cooked fresh, so expect it in {PREP_RANGE}. We&apos;ll update you as it moves along.
+          Your order <strong style={{ color: "var(--brand-on-surface)" }}>#{orderId}</strong> {placed?.scheduledText ? (
+            <>
+              is booked at our {placed.branchName} kitchen. We&apos;ll start cooking it {placed.scheduledText}, and it&apos;s ready about {PREP_RANGE} later. We&apos;ll update you as it moves along.
+            </>
+          ) : (
+            <>
+              has been sent to our {branches.length > 1 && placed ? `${placed.branchName} ` : ""}kitchen. It&apos;s cooked fresh, so expect it in {PREP_RANGE}. We&apos;ll update you as it moves along.
+            </>
+          )}
         </p>
 
         <div
@@ -554,6 +577,7 @@ export const CheckoutClient: React.FC<{
             branches={branches}
             tables={tables}
             allowedTypes={fulfillmentTypes}
+            menuItemIds={items.map((i) => i.menuItemId)}
             onChange={(next) => {
               // The address and its price live with the cart, so they're kept in step with it.
               if ((next.address ?? "") !== delivery.address) setDeliveryAddress(next.address ?? "");

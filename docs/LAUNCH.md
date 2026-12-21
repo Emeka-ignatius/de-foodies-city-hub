@@ -39,7 +39,7 @@ While `COMING_SOON=true`, the public site is one page where people can already b
 | `CHOWDECK_SECRET_KEY` | Chowdeck dashboard → Settings → Developers |
 | `CHOWDECK_MERCHANT_REF` | Same page (looks like `ref_…`) |
 | `GOOGLE_MAPS_API_KEY` | Google Cloud key with **only the Geocoding API** enabled. `API_KEY` is also read, but the clearer name is preferred |
-| `KITCHEN_LOCATION` | Optional. Rider pickup point as `latitude,longitude` (e.g. `6.4355,3.4567`). If empty, the branch address is looked up once and saved |
+| `KITCHEN_LOCATION` | Optional, from before branches. Rider pickup point of the **main** branch as `latitude,longitude`, used only while that branch has no map pin. Better: pin every branch on **Admin → Branches** (Find on map) and remove this |
 | `OWN_RIDER_BANDS` | Optional. Our own rider's price by road distance from the kitchen, as `km:fee` pairs. Default `5:2000,10:3500,20:4500,*:5500` (`*` = any distance further). Drop the `*` band to stop offering our rider past the last distance; `off` hides our rider. Customers see this next to Chowdeck's live price and choose |
 
 How it works: the customer types the full address and presses **Search**. That is the only time Google is called, and only for an address nobody has searched in the last 30 days: answers are cached in the customer's browser, in server memory and in the `AddressLookup` table (30 days is the most Google's terms allow). Max 15 Google searches per visitor per 10 minutes; cached answers don't count. Chowdeck then quotes the fee for that exact point; the server quotes again when the order is created and saves the fee on the order. If Chowdeck or Google is down the customer pays the standard ₦1,500 instead of being blocked. With either key missing, delivery stays at the flat ₦1,500.
@@ -114,3 +114,20 @@ pnpm db:menu
 ### Emails: logo and pictures
 
 Email apps such as Gmail load the logo and dish photos from `/assets/...` on our site. `next.config.ts` sends `Cross-Origin-Resource-Policy: cross-origin` for that folder only. Without it the logo shows as a broken image.
+
+### Branches (e.g. a weekend-only Festac kitchen)
+
+Add and edit kitchens on **Admin → Branches**: name, address, kitchen phone (riders call it), map pin (**Find on map**), the days it cooks and its hours. "Last orders" is the closing time: no new cook-now orders after it.
+
+What customers see:
+- **Delivery:** no branch to pick. When they search their address, the order goes to the nearest kitchen that is open and has every dish in their cart, and it's priced from there ("about 2 km from our Festac kitchen"). If a nearer kitchen is closed today, they get one extra choice: **Now** from the open kitchen, or **Saturday at 10am** from the nearer one (cheaper delivery). "Now" is picked by default. Late at night, when every kitchen is closed, they can order ahead for the kitchen that opens first.
+- **Pickup:** every branch as a card, with "Open now" or "Opens Saturday at 10am". A closed one can still be chosen: the order is cooked when it opens.
+- The server checks the kitchen and the hours again when the order is placed. If a kitchen closed while they were paying, they're asked to choose again and aren't charged.
+
+Cook-later orders: they wait under **Coming up** on the kitchen screen and join the queue, with their own countdown and alarm, at the scheduled time. Admin orders show a purple **COOK SAT…** tag, and the emails and the tracking page tell the customer when cooking starts.
+
+Dishes per branch: on **Menu & Pricing**, switch off what a branch doesn't cook. Orders with that dish then go to a kitchen that has it. Keep prices the same at every branch: the menu and cart show the main branch's prices.
+
+Teams: on **Team**, link each person to their branch. Kitchen staff and riders linked to Festac see only Festac's orders (kitchen screen, deliveries, live updates). "All branches" sees everything.
+
+After deploying, run `npx prisma db push` once on each database (new fields: branch hours, the staff member's branch, an order's scheduled time).

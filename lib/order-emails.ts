@@ -7,7 +7,8 @@ import { sourceLabel } from "./attribution";
 import { courierLabelFor } from "./delivery-labels";
 import { knownPickupPoint, rideMinutes } from "./delivery-pricing";
 import { trackingPath } from "./guest-access";
-import { prepWindowText } from "./prep-time";
+import { cookFrom, prepWindowText } from "./prep-time";
+import { whenText } from "./branch-hours";
 import { referralOfferFor } from "./referral-service";
 import {
   orderCancelledEmail,
@@ -95,6 +96,7 @@ function toEmailOrder(o: LoadedOrder, site: Site): EmailOrder {
     address: [o.deliveryAddress, o.deliveryArea].filter(Boolean).join(", ") || null,
     branchName: o.branch.name,
     branchAddress: o.branch.address || null,
+    scheduledText: o.scheduledFor && o.scheduledFor.getTime() > Date.now() ? whenText(o.scheduledFor) : null,
     // Account holders sign in to track; a guest's link carries a signature that opens just this one order.
     // (Pre-orders wait on opening day, so they have nothing to track yet.)
     trackUrl: o.isPreorder && o.preorderHold ? null : `${site.url}${trackingPath(o.orderNumber, { guest: !o.userId })}`,
@@ -172,7 +174,7 @@ export async function emailOrderStatus(orderId: string, status: FulfillmentStatu
             ? { name: o.assignedAgent.name, phone: o.assignedAgent.phone, company: "De-Foodies rider" }
             : null
         : null;
-    const readyText = which === "PREPARING" ? prepWindowText((Date.now() - o.createdAt.getTime()) / 60000) : null;
+    const readyText = which === "PREPARING" ? prepWindowText((Date.now() - cookFrom(o.createdAt, o.scheduledFor).getTime()) / 60000) : null;
     const m = orderStatusEmail(site, eo, which, { etaMinutes, readyText, rider });
     return sendEmail(to, m.subject, m.html, m.text, { ...key, tag: `order_${which.toLowerCase()}` });
   } catch (err) {
@@ -240,6 +242,8 @@ export async function emailOrderAlert(orderId: string): Promise<boolean> {
       total: eo.total,
       items: eo.items,
       trackUrl: eo.trackUrl,
+      branchName: eo.branchName,
+      scheduledText: eo.scheduledText,
     });
     const m = newOrderAlertEmail(site, eo, {
       phone,

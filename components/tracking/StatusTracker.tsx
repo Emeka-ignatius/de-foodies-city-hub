@@ -15,6 +15,8 @@ export interface StatusTrackerProps {
   justUpdated?: boolean;
   /** What is left of the 45–60 mins, e.g. "12–27 mins" or "almost ready" */
   readyText?: string;
+  /** Cook-later orders not started yet: "Saturday at 10am" */
+  scheduledText?: string;
   /** Delivery: kitchen time left + estimated ride, in minutes (early end) */
   etaMinutes?: number | null;
   /** Late end of the same estimate */
@@ -40,6 +42,7 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
   cancellationReason,
   justUpdated = false,
   readyText,
+  scheduledText,
   etaMinutes = null,
   etaMaxMinutes = null,
   map = null,
@@ -392,7 +395,9 @@ export const StatusTracker: React.FC<StatusTrackerProps> = ({
               >
                 {isDelayed && delayMessage
                   ? delayMessage
-                  : kitchenStage
+                  : scheduledText && currentStatus === "confirmed"
+                    ? `COOKING STARTS ${scheduledText.toUpperCase()}`
+                    : kitchenStage
                     ? readyText
                       ? readyText === "almost ready" ? "ALMOST READY" : `READY IN ${readyText.toUpperCase()}`
                       : `READY IN ~${estimatedMinutesRemaining} MINS`

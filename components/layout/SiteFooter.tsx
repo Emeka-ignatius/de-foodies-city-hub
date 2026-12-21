@@ -11,6 +11,7 @@ const FOOTER_LINKS = [
   { label: "FAQ", href: "/faq" },
   { label: "Meal Plans", href: "/subscriptions" },
   { label: "Track an order", href: "/orders" },
+  { label: "Refer a friend", href: "/refer" },
   ...(WHATSAPP ? [{ label: "Contact", href: `https://wa.me/${WHATSAPP}` }] : []),
 ];
 

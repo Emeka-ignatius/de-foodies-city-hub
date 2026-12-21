@@ -86,10 +86,12 @@ describe("Chowdeck tracking", () => {
     expect(m).toBeLessThan(120);
   });
 
-  it("uses KITCHEN_LOCATION over the branch, without any lookup", () => {
+  it("uses the branch's own pin first, KITCHEN_LOCATION only for a branch without one, never a lookup", () => {
     expect(knownPickupPoint({ latitude: 6.4, longitude: 3.4 })).toEqual({ lat: 6.4, lng: 3.4 });
     vi.stubEnv("KITCHEN_LOCATION", "6.5,3.3");
-    expect(knownPickupPoint({ latitude: 6.4, longitude: 3.4 })).toEqual({ lat: 6.5, lng: 3.3 });
+    // With several branches, one setting can't be every kitchen's location: a pinned branch keeps its own.
+    expect(knownPickupPoint({ latitude: 6.4, longitude: 3.4 })).toEqual({ lat: 6.4, lng: 3.4 });
+    expect(knownPickupPoint({ latitude: null, longitude: null })).toEqual({ lat: 6.5, lng: 3.3 });
     vi.stubEnv("KITCHEN_LOCATION", "");
     expect(knownPickupPoint({ latitude: null, longitude: null })).toBeNull();
   });

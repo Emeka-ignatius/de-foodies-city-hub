@@ -2,6 +2,7 @@ import { FulfillmentStatus, PaymentStatus, Prisma } from "@prisma/client";
 import { db } from "./db";
 import { UserFacingError } from "./action-result";
 import { announceOrder, changeOrderStatus, syncCourier } from "./order-service";
+import { cookFrom } from "./prep-time";
 import { refundTransaction } from "./paystack-server";
 import { emailOrderCancelled } from "./order-emails";
 import { startOfBusinessDay } from "./branch-availability";
@@ -11,6 +12,7 @@ import { sourceLabel } from "./attribution";
 import { trackingPath } from "./guest-access";
 import { appUrl } from "./mail";
 import { computePayable } from "./pricing";
+import { referralOfferForOrder, type ReferralOffer } from "./referral-service";
 
 const PAGE_SIZE = 25;
 
@@ -54,10 +56,13 @@ export interface AdminOrderFilters {
   /** the orders behind an Overview card: today's sales, or what is in progress right now */
   view?: "today" | "active";
   page?: number;
+  /** One branch's orders only */
+  branch?: string;
 }
 
 export async function listAdminOrders(filters: AdminOrderFilters = {}, now: Date = new Date()) {
   const where: Prisma.InstantOrderWhereInput = {};
+  if (filters.branch) where.branchId = filters.branch;
   if (filters.status && (ORDER_STATUSES as readonly string[]).includes(filters.status)) where.status = filters.status as FulfillmentStatus;
   if (filters.type && (FULFILLMENT_TYPES as readonly string[]).includes(filters.type)) where.fulfillmentType = filters.type as never;
   if (filters.attention === "refund") {
@@ -87,6 +92,7 @@ export async function listAdminOrders(filters: AdminOrderFilters = {}, now: Date
 
   const page = Math.max(1, Math.floor(filters.page ?? 1));
   const include = {
+    branch: { select: { name: true } },
     user: { select: { name: true, email: true, phone: true } },
     assignedAgent: { select: { name: true } },
     items: { include: { menuItem: { select: { prepTimeMinutes: true } } } },
@@ -101,7 +107,7 @@ export async function listAdminOrders(filters: AdminOrderFilters = {}, now: Date
       orderBy: { createdAt: "asc" },
       take: 200,
     });
-    const rows = live.map((o) => toRow(o, now)).filter((r) => r.runningLong);
+    const rows = await withReferrals(live.map((o) => toRow(o, now)).filter((r) => r.runningLong));
     return { rows, total: rows.length, page: 1, pageSize: rows.length || PAGE_SIZE, pages: 1 };
   }
 
@@ -109,11 +115,12 @@ export async function listAdminOrders(filters: AdminOrderFilters = {}, now: Date
     db.instantOrder.count({ where }),
     db.instantOrder.findMany({ where, include, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
   ]);
-  return { rows: orders.map((o) => toRow(o, now)), total, page, pageSize: PAGE_SIZE, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+  return { rows: await withReferrals(orders.map((o) => toRow(o, now))), total, page, pageSize: PAGE_SIZE, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
 }
 
 type OrderWithDetail = Prisma.InstantOrderGetPayload<{
   include: {
+    branch: { select: { name: true } };
     user: { select: { name: true; email: true; phone: true } };
     assignedAgent: { select: { name: true } };
     items: { include: { menuItem: { select: { prepTimeMinutes: true } } } };
@@ -171,7 +178,10 @@ function toRow(o: OrderWithDetail, now: Date) {
     tableNumber: o.tableNumber,
     assignedAgentId: o.assignedAgentId,
     assignedAgentName: o.assignedAgent?.name ?? null,
-    runningLong: o.paymentStatus === "PAID" && isRunningLong(o.status, paidEntry?.timestamp ?? o.createdAt, lastChange?.timestamp ?? o.updatedAt, maxPrep, now),
+    runningLong: o.paymentStatus === "PAID" && isRunningLong(o.status, cookFrom(paidEntry?.timestamp ?? o.createdAt, o.scheduledFor), lastChange?.timestamp ?? o.updatedAt, maxPrep, now),
+    branchName: o.branch.name,
+    /** The customer asked for it to be cooked later (ISO); null = straight away */
+    scheduledFor: o.scheduledFor?.toISOString() ?? null,
     needsRefund: cancelledPaid,
     items: o.items.map((i) => ({
       name: i.itemNameSnapshot,
@@ -182,7 +192,19 @@ function toRow(o: OrderWithDetail, now: Date) {
     history: o.statusHistory.map((h) => ({ status: h.status as string, note: h.note, by: h.changedByUser?.name ?? null, at: h.timestamp.toISOString() })),
   };
 }
-export type AdminOrderRow = ReturnType<typeof toRow>;
+export type AdminOrderRow = ReturnType<typeof toRow> & { referral?: ReferralOffer | null };
+
+/** The last WhatsApp message (on the way / ready to collect) carries the customer's referral code. */
+const lastMessageStep = (r: { status: string; fulfillmentType: string; paymentStatus: string }) =>
+  r.paymentStatus === "PAID" && (r.status === "OUT_FOR_DELIVERY" || (r.status === "READY" && r.fulfillmentType === "PICKUP"));
+
+/**
+ * Adds the customer's referral offer to orders at their last step. Only those: looking it up creates the customer's
+ * code, and that should happen for people whose food has arrived, not for everyone in the list.
+ */
+async function withReferrals(rows: ReturnType<typeof toRow>[]): Promise<AdminOrderRow[]> {
+  return Promise.all(rows.map(async (r) => (lastMessageStep(r) ? { ...r, referral: await referralOfferForOrder(r.orderNumber) } : r)));
+}
 
 // ───────────────────────── actions on an order ─────────────────────────
 
@@ -423,10 +445,10 @@ export async function assignDelivery(actor: Actor, orderId: string, agentId: str
 }
 
 /** Counts for the Overview: things an admin should look at. */
-export async function getAttentionCounts(now: Date = new Date()) {
+export async function getAttentionCounts(now: Date = new Date(), branch?: string) {
   const [needsRefund, live] = await Promise.all([
-    db.instantOrder.count({ where: { status: FulfillmentStatus.CANCELLED, paymentStatus: PaymentStatus.PAID } }),
-    listAdminOrders({ attention: "long" }, now),
+    db.instantOrder.count({ where: { status: FulfillmentStatus.CANCELLED, paymentStatus: PaymentStatus.PAID, ...(branch ? { branchId: branch } : {}) } }),
+    listAdminOrders({ attention: "long", branch }, now),
   ]);
   return { needsRefund, runningLong: live.total };
 }

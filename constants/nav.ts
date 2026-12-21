@@ -20,6 +20,13 @@ export const MAIN_NAV_TABS: NavLink[] = [
     requiresAuth: true,
     allowedRoles: ["CUSTOMER"],
   },
+  {
+    label: "Refer a friend",
+    href: "/refer",
+    matchExact: false,
+    requiresAuth: true,
+    allowedRoles: ["CUSTOMER"],
+  },
 ];
 
 export function getNavLinks(userRole?: string | null, isAuthenticated?: boolean) {

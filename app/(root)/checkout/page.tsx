@@ -4,6 +4,7 @@ import { CheckoutClient } from "@/components/checkout/CheckoutClient";
 import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { getEnabledFulfillmentTypes } from "@/lib/features";
+import { hoursText, openStatus, whenText } from "@/lib/branch-hours";
 
 export const metadata: Metadata = {
   title: "Secure Checkout",
@@ -15,11 +16,24 @@ export default async function CheckoutPage() {
   // No account needed to order: a visitor without one checks out as a guest and is offered to save their details after paying.
   const session = await auth();
 
-  // Real, open branches (this used to be a hardcoded dummy list)
-  const branches = await db.branch.findMany({
+  // Branches taking orders, with whether each is cooking right now (the server checks again when the order is placed).
+  const rows = await db.branch.findMany({
     where: { isActive: true },
-    orderBy: { name: "asc" },
-    select: { id: true, name: true },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, name: true, address: true, openDays: true, opensAt: true, closesAt: true },
+  });
+  const now = new Date();
+  const branches = rows.map((b) => {
+    const st = openStatus(b, now);
+    return {
+      id: b.id,
+      name: b.name,
+      address: b.address,
+      hoursText: hoursText(b),
+      open: st.open,
+      statusText: st.text,
+      nextText: !st.open && st.next ? whenText(st.next, now) : null,
+    };
   });
 
   const fulfillmentTypes = await getEnabledFulfillmentTypes();

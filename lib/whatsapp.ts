@@ -204,6 +204,16 @@ export interface OrderUpdateInput {
   rider?: { name?: string | null; phone?: string | null } | null;
   /** "45–60 mins", "12–27 mins"… */
   readyText?: string | null;
+  /** The customer chose to have it cooked later: "Saturday at 10am" */
+  scheduledText?: string | null;
+  /** Their own referral code, added to the last message (food on its way / ready to collect). Null when it's off. */
+  referral?: { code: string; link: string; friendAmount: number; rewardAmount: number } | null;
+}
+
+/** "P.S." line inviting them to share their code. Empty when there's no offer. */
+function referralLine(r: OrderUpdateInput["referral"]): string {
+  if (!r) return "";
+  return `\n\nP.S. Know someone who'd love this? Share your code *${r.code}*: they get ${naira(r.friendAmount)} off their first order, and you get ${naira(r.rewardAmount)} off your next one once theirs is delivered. Their link: ${r.link}`;
 }
 
 /**
@@ -223,17 +233,21 @@ export function orderUpdateMessage(o: OrderUpdateInput): string | null {
         o.status === "CONFIRMED"
           ? `We've received your order ${ref}${o.total ? ` and your payment of ${naira(o.total)}` : ""}. Thank you! 🙏`
           : `Your order ${ref} is on the fire now. 🔥`;
-      return `Hi ${first}! This is De-Foodies City Hub. 👋\n\n${lead}${items}\n\nEverything is cooked fresh, so it'll be ready in about ${o.readyText || "45–60 mins"}. ${
+      const timing =
+        o.status === "CONFIRMED" && o.scheduledText
+          ? `As you asked, we'll start cooking it ${o.scheduledText}${o.branchName ? ` at our ${o.branchName} kitchen` : ""}, so it's ready about 45–60 mins later.`
+          : `Everything is cooked fresh, so it'll be ready in about ${o.readyText || "45–60 mins"}.`;
+      return `Hi ${first}! This is De-Foodies City Hub. 👋\n\n${lead}${items}\n\n${timing} ${
         pickup ? "We'll message you when it's ready to collect." : "We'll let you know when it's on the way."
       }${follow}\n\nAny questions, just reply here.`;
     }
     case "READY":
       return pickup
-        ? `Hi ${first}! Your order ${ref} is packed and ready to collect${o.branchName ? ` at ${o.branchName}` : ""}. See you soon! 🛍️`
+        ? `Hi ${first}! Your order ${ref} is packed and ready to collect${o.branchName ? ` at ${o.branchName}` : ""}. See you soon! 🛍️${referralLine(o.referral)}`
         : `Hi ${first}! Your order ${ref} is packed and ready. A rider is picking it up now. 🛵${follow}`;
     case "OUT_FOR_DELIVERY": {
       const rider = o.rider?.name ? `\n\nYour rider is ${o.rider.name}${o.rider.phone ? ` (${o.rider.phone})` : ""}.` : "";
-      return `Hi ${first}! Your order ${ref} is on its way to you. 🛵${rider}${follow}\n\nPlease keep your phone close so the rider can reach you.`;
+      return `Hi ${first}! Your order ${ref} is on its way to you. 🛵${rider}${follow}\n\nPlease keep your phone close so the rider can reach you.${referralLine(o.referral)}`;
     }
     default:
       return null;

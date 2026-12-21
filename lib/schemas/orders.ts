@@ -31,6 +31,11 @@ export const CreateOrderSchema = z.object({
   deliveryLocation: z.string().max(2000).optional(),
   /** Delivery: who the customer picked to deliver. Re-priced on the server; never trusted for the fee. */
   deliveryCourier: z.enum(["chowdeck", "own"]).optional(),
+  /**
+   * "later": the customer agreed to have it cooked when the kitchen opens (a closed branch for pickup, or the nearer
+   * branch that's closed today for delivery). Anything else means cook now.
+   */
+  when: z.enum(["now", "later"]).optional(),
   /** Dine-in: the DiningTable the customer picked (the label is read from the table, never from the client) */
   tableId: z.string().optional(),
   /** Who is ordering. Required when nobody is signed in (checked in createOrderOrThrow, with friendly wording). */

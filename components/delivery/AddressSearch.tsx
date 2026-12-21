@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useId, useState } from "react";
-import { quoteDeliveryAction, searchDeliveryAddressAction } from "@/actions/delivery";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { quoteDeliveryAction, searchDeliveryAddressAction, type DeliveryQuoteResult } from "@/actions/delivery";
+import { PREP_RANGE } from "@/lib/prep-time";
 import { naira } from "@/lib/whatsapp";
 import type { CourierChoice, CourierId } from "@/lib/delivery-pricing";
 import { tokenAlive } from "@/lib/delivery-token"; // our signed tokens carry their own expiry; an expired one is refused at checkout, so don't reuse it
@@ -20,6 +21,14 @@ export interface LocatedAddress {
   choices: CourierChoice[];
   /** Rough road distance from the kitchen */
   km: number | null;
+  /** The kitchen that cooks it (when routed by the cart) */
+  branchName?: string | null;
+  /** "later": cooked when the nearer kitchen opens. Sent with the order; the server checks it again. */
+  when?: "now" | "later";
+  /** The kitchens that could cook it: now, and a nearer one that's closed today */
+  routes?: DeliveryQuoteResult["routes"];
+  /** The standard fee, used when no courier could price a route */
+  flatFee?: number;
 }
 
 /** The same address with a different courier picked. */
@@ -27,6 +36,16 @@ export function withCourier(l: LocatedAddress, id: CourierId): LocatedAddress {
   const c = l.choices.find((x) => x.id === id);
   return c ? { ...l, courier: c.id, feeNaira: c.feeNaira } : l;
 }
+
+/** The same address cooked now or later: switches to that kitchen's prices, keeping the courier if it can deliver. */
+export function withWhen(l: LocatedAddress, when: "now" | "later"): LocatedAddress {
+  const r = l.routes?.[when];
+  if (!r) return l;
+  const pick = r.choices.find((c) => c.id === l.courier) ?? r.choices[0];
+  return { ...l, when, choices: r.choices, km: r.km, branchName: r.branchName, courier: pick?.id ?? null, feeNaira: pick?.feeNaira ?? l.flatFee ?? l.feeNaira, priced: !!pick };
+}
+
+const cap = (t: string | null | undefined) => (t ? t[0].toUpperCase() + t.slice(1) : "");
 
 // ── Browser layer: the same address searched again on this phone never leaves the phone ──
 const CACHE_KEY = "df-address-search";
@@ -76,6 +95,11 @@ interface Props {
   buttonStyle: React.CSSProperties;
   /** Colours for the status lines, so it fits the receipt and the checkout */
   tone: { muted: string; error: string; accent: string };
+  /**
+   * The dishes in the cart. With them, the nearest open kitchen that can cook them all is chosen and priced (and a
+   * nearer closed one offered for later). Without them (pre-orders), delivery is priced from the main kitchen.
+   */
+  menuItemIds?: string[];
 }
 
 /**
@@ -84,21 +108,25 @@ interface Props {
  * (distance bands) for that exact place, and the customer picks who delivers.
  * Editing the address afterwards clears the fee, so the price always matches what the rider will be sent to.
  */
-export function AddressSearch({ value, onChange, located, onLocated, inputRef, inputId, searchRef, placeholder, inputClassName, inputStyle, buttonStyle, tone }: Props) {
-  const radioName = `delivery-courier-${useId()}`; // several of these can be on one page (cart and checkout)
+export function AddressSearch({ value, onChange, located, onLocated, inputRef, inputId, searchRef, placeholder, inputClassName, inputStyle, buttonStyle, tone, menuItemIds }: Props) {
+  const uid = useId();
+  const radioName = `delivery-courier-${uid}`; // several of these can be on one page (cart and checkout)
+  const whenName = `delivery-when-${uid}`;
+  const cartKey = menuItemIds ? [...new Set(menuItemIds)].sort().join(",") : null;
   const [busy, setBusy] = useState<"search" | "quote" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [options, setOptions] = useState<Option[] | null>(null);
 
-  const pick = async (o: { label: string; token: string }) => {
+  const pick = async (o: { label: string; token: string }, keep?: LocatedAddress | null) => {
     setBusy("quote");
     setError(null);
-    const r = await quoteDeliveryAction(o.token).catch(() => null);
+    const r = await quoteDeliveryAction(o.token, cartKey ? cartKey.split(",") : undefined).catch(() => null);
     setBusy(null);
     if (!r || !r.ok) return setError(r && !r.ok ? r.error : "Couldn't get a delivery price. Please try again.");
     setOptions(null);
     const best = r.data.choices[0]; // cheapest first
-    onLocated({
+    const routes = r.data.routes;
+    const base: LocatedAddress = {
       token: o.token,
       feeNaira: best?.feeNaira ?? r.data.feeNaira,
       label: o.label,
@@ -106,8 +134,30 @@ export function AddressSearch({ value, onChange, located, onLocated, inputRef, i
       courier: best?.id ?? null,
       choices: r.data.choices,
       km: r.data.km,
-    });
+      routes,
+      flatFee: r.data.feeNaira,
+      branchName: (routes?.now ?? routes?.later)?.branchName ?? null,
+      when: routes && !routes.now ? "later" : "now",
+    };
+    // Re-priced because the cart changed: keep what the customer had chosen where it still applies.
+    let next = base;
+    if (keep?.when === "later" && routes?.later) next = withWhen(next, "later");
+    if (keep?.courier) next = withCourier(next, keep.courier);
+    onLocated(next);
   };
+
+  // The cart changed after pricing (a dish only the main kitchen makes, say): price it again so the fee shown is the
+  // fee charged. Only for addresses priced with a cart, and only when the dishes really changed.
+  const pricedFor = useRef(cartKey);
+  useEffect(() => {
+    if (pricedFor.current === cartKey) return;
+    pricedFor.current = cartKey;
+    if (!located?.routes || !located.token || !located.label) return;
+    const again = { label: located.label, token: located.token };
+    const t = setTimeout(() => void pick(again, located), 400); // waits for quick +/- taps to settle
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change of dishes should trigger this
+  }, [cartKey]);
 
   const search = async () => {
     if (busy) return;
@@ -209,7 +259,7 @@ export function AddressSearch({ value, onChange, located, onLocated, inputRef, i
                 <>
                   <span aria-hidden="true">📍 </span>
                   {located.label}
-                  {located.km ? ` · about ${Math.max(1, Math.round(located.km))} km from our kitchen` : ""}
+                  {located.km ? ` · about ${Math.max(1, Math.round(located.km))} km from our ${located.branchName ? `${located.branchName} ` : ""}kitchen` : ""}
                   {located.choices.length < 2 ? " · " : ""}
                 </>
               ) : null}
@@ -220,6 +270,52 @@ export function AddressSearch({ value, onChange, located, onLocated, inputRef, i
                 </span>
               )}
             </p>
+            {located.routes?.now && located.routes.later && (
+              <fieldset className="mt-2">
+                <legend className="font-bold" style={{ color: tone.muted }}>
+                  When should we cook it?
+                </legend>
+                <div className="mt-1 grid gap-1.5">
+                  {(["now", "later"] as const).map((w) => {
+                    const r = located.routes![w]!;
+                    const on = (located.when ?? "now") === w;
+                    const fee = r.choices[0]?.feeNaira ?? located.flatFee ?? located.feeNaira;
+                    return (
+                      <label
+                        key={w}
+                        className="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2"
+                        style={{ border: `${on ? 2 : 1}px solid ${on ? tone.accent : tone.muted}` }}>
+                        <span className="flex items-center gap-2">
+                          <input type="radio" name={whenName} checked={on} onChange={() => onLocated(withWhen(located, w))} style={{ accentColor: tone.accent }} />
+                          <span>
+                            <span className="block font-bold" style={{ color: on ? tone.accent : undefined }}>
+                              {w === "now" ? `Now · ready in ${PREP_RANGE}` : cap(r.atText)}
+                            </span>
+                            <span className="block" style={{ color: tone.muted }}>
+                              {w === "now" ? `From our ${r.branchName} kitchen` : `From our ${r.branchName} kitchen, nearer to you`}
+                            </span>
+                          </span>
+                        </span>
+                        <span className="shrink-0 font-bold tabular-nums" style={{ color: on ? tone.accent : undefined }}>
+                          {r.choices.length > 1 ? "from " : ""}
+                          {naira(fee)}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+                {located.routes.later.hoursText && (
+                  <p className="mt-1" style={{ color: tone.muted }}>
+                    Our {located.routes.later.branchName} kitchen cooks {located.routes.later.hoursText.replace(/^Every day/, "every day")}. Choose it, pay now, and we&apos;ll start cooking {located.routes.later.atText}.
+                  </p>
+                )}
+              </fieldset>
+            )}
+            {!located.routes?.now && located.routes?.later && (
+              <p className="mt-2 font-bold" style={{ color: tone.accent }}>
+                Our kitchens are closed right now. Order now and our {located.routes.later.branchName} kitchen will start cooking it {located.routes.later.atText}.
+              </p>
+            )}
             {located.choices.length > 1 && (
               <fieldset className="mt-2">
                 <legend className="font-bold" style={{ color: tone.muted }}>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "../../../../auth";
 import { Role } from "@prisma/client";
 import { orderBus, type OrderEvent } from "../../../../lib/order-events";
+import { staffBranchId } from "../../../../lib/staff-branch";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
@@ -13,6 +14,9 @@ export async function GET(req: NextRequest) {
       { status: 403 }
     );
   }
+
+  // Staff tied to a branch only hear about that branch's orders.
+  const branchId = await staffBranchId(session.user.id);
 
   const stream = new ReadableStream({
     start(controller) {
@@ -31,6 +35,7 @@ export async function GET(req: NextRequest) {
       }, 25000);
 
       const onOrder = (event: OrderEvent) => {
+        if (branchId && event.branchId !== branchId) return;
         try {
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}
 

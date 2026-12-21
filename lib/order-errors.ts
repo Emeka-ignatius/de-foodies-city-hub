@@ -10,6 +10,8 @@ export type OrderErrorCode =
   | "ITEM_UNAVAILABLE"
   | "ITEM_NOT_FOUND"
   | "BRANCH_CLOSED"
+  /** The kitchen has closed since the customer saw the options: they should pick "cook it later" or another branch */
+  | "KITCHEN_CLOSED"
   | "TABLE_REQUIRED"
   | "TABLE_UNAVAILABLE"
   | "FULFILLMENT_UNAVAILABLE"

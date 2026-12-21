@@ -65,6 +65,9 @@ model User {
   statusHistory      OrderStatusHistory[]
   resetTokens        PasswordResetToken[]
   subscriptions      Subscription[]
+  /// Staff working at one branch see only that branch's orders. Null = every branch (admins, or a single-branch team).
+  branchId           String?
+  branch             Branch?              @relation(fields: [branchId], references: [id], onDelete: SetNull)
 }
 
 /// One-time password reset links. Only the SHA-256 hash of the token is stored.
@@ -92,12 +95,19 @@ model Branch {
   /// Pickup point for Chowdeck quotes. Filled from the address the first time it's needed (one Google lookup).
   latitude  Float?
   longitude Float?
+  /// Switch off to stop all orders at this branch (it disappears from checkout)
   isActive  Boolean          @default(true)
+  /// Days it cooks, 0 = Sunday … 6 = Saturday (Lagos time). Every day by default.
+  openDays  Int[]            @default([0, 1, 2, 3, 4, 5, 6])
+  /// "10:00" (24-hour, Lagos time). Both empty = open all day on its open days.
+  opensAt   String?
+  closesAt  String?
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
   menuItems BranchMenuItem[]
   orders    InstantOrder[]
   tables    DiningTable[]
+  staff     User[]
 }
 
 /// A physical table at a branch. Admins define these; dine-in customers pick from what is free.
@@ -252,6 +262,9 @@ model InstantOrder {
   /// The Chowdeck rider, once one has accepted
   courierRiderName    String?
   courierRiderPhone   String?
+  /// The customer chose to have it cooked later, when the branch opens (e.g. a Festac weekend order placed on a
+  /// Wednesday). The kitchen sees it from this moment. Null = cook now.
+  scheduledFor        DateTime?
   branch              Branch               @relation(fields: [branchId], references: [id])
   items               InstantOrderItem[]
   statusHistory       OrderStatusHistory[]
