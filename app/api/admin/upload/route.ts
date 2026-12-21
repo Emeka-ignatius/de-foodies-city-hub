@@ -37,10 +37,17 @@ export async function POST(req: NextRequest) {
   const kind = detectImage(bytes);
   if (!kind) return NextResponse.json({ error: "Please upload a JPG, PNG or WebP photo." }, { status: 415 });
 
-  const blob = await put(`dishes/photo.${kind.ext}`, Buffer.from(bytes), {
-    access: "public",
-    addRandomSuffix: true,
-    contentType: kind.type,
-  });
-  return NextResponse.json({ url: blob.url });
+  try {
+    const blob = await put(`dishes/photo.${kind.ext}`, Buffer.from(bytes), {
+      access: "public",
+      addRandomSuffix: true,
+      contentType: kind.type,
+    });
+    return NextResponse.json({ url: blob.url });
+  } catch (err) {
+    // Admin-only route, so the storage error is safe to show and saves a trip to the logs.
+    console.error("[upload] Vercel Blob rejected the photo:", err);
+    const reason = err instanceof Error ? err.message : "unknown error";
+    return NextResponse.json({ error: `Photo storage refused the upload: ${reason}` }, { status: 502 });
+  }
 }
