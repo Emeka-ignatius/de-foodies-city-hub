@@ -45,6 +45,8 @@ export interface BentoCardProps {
   /** "hero" = 2×2, "wide" = 2×1, "standard" = 1×1, "compact" = 1×1 text/icon */
   variant?: "hero" | "wide" | "standard" | "compact";
   className?: string;
+  /** Replaces the usual badges, e.g. "CHRISTMAS" in the seasonal section (standard cards) */
+  badge?: string;
 }
 
 function formatUnit(unit: string | null | undefined): string {
@@ -68,6 +70,7 @@ export const BentoCard: React.FC<BentoCardProps> = ({
   onAdd,
   variant = "standard",
   className = "",
+  badge,
 }) => {
   const isAvailable = item.isAvailable && isBranchActive;
   const isHero = variant === "hero";
@@ -456,7 +459,12 @@ export const BentoCard: React.FC<BentoCardProps> = ({
             {/* ── Top Badges Row ── */}
             <div className="absolute top-3.5 left-3.5 right-3.5 flex items-center justify-between gap-2 pointer-events-none z-10">
               <div className="flex items-center gap-1.5 flex-wrap">
-                {item.isCombo && (
+                {badge && (
+                  <span className="text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full shadow-sm" style={{ background: "#590202", color: "#F29F05" }}>
+                    {badge}
+                  </span>
+                )}
+                {!badge && item.isCombo && (
                   <span
                     className="text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full shadow-sm backdrop-blur-md"
                     style={{
@@ -467,7 +475,7 @@ export const BentoCard: React.FC<BentoCardProps> = ({
                     Signature Combo
                   </span>
                 )}
-                {item.isFeatured && !item.isCombo && (
+                {!badge && item.isFeatured && !item.isCombo && (
                   <span
                     className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shadow-sm backdrop-blur-md"
                     style={{

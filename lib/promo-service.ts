@@ -163,6 +163,31 @@ export async function deletePromo(id: string) {
   if (res.count === 0) throw new UserFacingError("This code is on an order, so it can't be deleted. Pause it instead.");
 }
 
+export type PromoState = "paused" | "ended" | "scheduled" | "used up" | "live";
+
+export function promoState(r: { isActive: boolean; startsAt: Date | null; endsAt: Date | null; maxUses: number | null }, uses: number, now: Date): PromoState {
+  if (!r.isActive) return "paused";
+  if (r.endsAt && r.endsAt < now) return "ended";
+  if (r.startsAt && r.startsAt > now) return "scheduled";
+  if (r.maxUses != null && uses >= r.maxUses) return "used up";
+  return "live";
+}
+
+/** Where each code stands right now (homepage slides hide when theirs isn't live). */
+export async function promoStates(ids: string[], now = new Date()) {
+  const out = new Map<string, { code: string; state: PromoState; endsAt: Date | null }>();
+  if (ids.length === 0) return out;
+  const [rows, used] = await Promise.all([
+    db.promoCode.findMany({ where: { id: { in: ids } }, select: { id: true, code: true, isActive: true, startsAt: true, endsAt: true, maxUses: true } }),
+    db.instantOrder.groupBy({ by: ["promoCodeId"], where: { ...COUNTS, promoCodeId: { in: ids } }, _count: { _all: true } }),
+  ]);
+  for (const r of rows) {
+    const uses = used.find((u) => u.promoCodeId === r.id)?._count._all ?? 0;
+    out.set(r.id, { code: r.code, state: promoState(r, uses, now), endsAt: r.endsAt });
+  }
+  return out;
+}
+
 /** The admin's codes, newest first, with what each one brought in (paid, not cancelled). */
 export async function listPromos(now = new Date()) {
   const rows = await db.promoCode.findMany({ where: { kind: "PROMO" }, orderBy: { createdAt: "desc" }, take: 200, include: { _count: { select: { orders: true } } } });
@@ -173,15 +198,7 @@ export async function listPromos(now = new Date()) {
     const s = stats.find((x) => x.promoCodeId === r.id);
     const uses = s?._count._all ?? 0;
     const given = Number(s?._sum.discount ?? 0);
-    const state: "paused" | "ended" | "scheduled" | "used up" | "live" = !r.isActive
-      ? "paused"
-      : r.endsAt && r.endsAt < now
-        ? "ended"
-        : r.startsAt && r.startsAt > now
-          ? "scheduled"
-          : r.maxUses != null && uses >= r.maxUses
-            ? "used up"
-            : "live";
+    const state = promoState(r, uses, now);
     return {
       id: r.id,
       code: r.code,

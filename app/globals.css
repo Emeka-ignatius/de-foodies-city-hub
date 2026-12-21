@@ -359,6 +359,12 @@
 @keyframes pf-dot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
 .pf-dot { animation: pf-dot 1.6s ease-in-out infinite; }
 
+/* Homepage promo slider: the active dot fills up while its slide is showing */
+@keyframes pf-promo-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+/* Seasonal section: faint gold dots */
+.pf-season-dots { background-image: radial-gradient(rgba(242,159,5,.22) 1px, transparent 1.2px); background-size: 18px 18px; }
+
 @media (prefers-reduced-motion: reduce) {
   .pf-line, .pf-stamp, .pf-pop, .pf-dot { animation: none; }
   .pf-stamp { transform: rotate(-8deg); }

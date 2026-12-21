@@ -12,6 +12,7 @@
     "db:bootstrap": "tsx prisma/bootstrap.ts",
     "db:menu": "tsx prisma/load-menu.ts",
     "db:kitchen": "tsx prisma/set-kitchen.ts",
+    "db:promos": "tsx prisma/seed-promos.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {
