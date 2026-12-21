@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { Toaster } from "sonner";
 import { ClientShell } from "@/components/layout/ClientShell";
 import { SiteAnalytics } from "@/components/analytics/SiteAnalytics";
+import { MetaPixel } from "@/components/analytics/MetaPixel";
 
 const montserrat = Montserrat({
   subsets: ["latin"],
@@ -90,6 +91,8 @@ export default async function RootLayout({
           <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(siteJsonLd()) }} />
           {/* Before ClientShell, so checkout already knows the visitor's source and any code in the link */}
           <SiteAnalytics />
+          {/* Meta Pixel for Facebook/Instagram ads: off until NEXT_PUBLIC_META_PIXEL_ID is set */}
+          <MetaPixel />
           {/* ClientShell: CartProvider + Navbar (live count) + CartDrawer + page content */}
           <ClientShell
             userEmail={session?.user?.email}

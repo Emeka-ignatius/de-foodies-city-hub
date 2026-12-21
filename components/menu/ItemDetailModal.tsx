@@ -11,6 +11,8 @@ import { dishPack } from "@/constants/pricing";
 import Image from "next/image";
 import { BentoMenuItem } from "@/components/bento/BentoCard";
 import { useCart } from "@/lib/cart-store";
+import { metaTrack } from "@/lib/meta-pixel";
+import { startingPriceOf } from "@/lib/starting-price";
 import {
   IModifierGroup,
   IModifierOption,
@@ -112,6 +114,13 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
     setSelectedOptions({});
     setQuantity(1);
   }, [item?.id]);
+
+  // Meta ads: "looked at this dish"
+  useEffect(() => {
+    if (!item) return;
+    const { price } = startingPriceOf(item);
+    metaTrack("ViewContent", { content_type: "product", content_ids: [item.id], content_name: item.title, value: price, currency: "NGN" });
+  }, [item]);
 
   // Close on Escape
   useEffect(() => {

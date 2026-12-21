@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import { packCharge } from "@/constants/pricing";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -22,6 +22,7 @@ import { usePromo } from "@/hooks/use-promo";
 import { currentVisit } from "@/lib/visit-store";
 import { PaymentFailedBanner, type CheckoutNoticeData } from "./PaymentFailedBanner";
 import { openPaystackModal } from "@/lib/paystack";
+import { cartParams, metaTrack } from "@/lib/meta-pixel";
 import { validateCustomer } from "@/lib/checkout-validation";
 import { PREP_RANGE } from "@/lib/prep-time";
 import { createInstantOrderAction, verifyPaystackPaymentAction } from "@/actions/orders";
@@ -43,6 +44,14 @@ export const CheckoutClient: React.FC<{
   const router = useRouter();
   const { items, subtotal, clearCart, removeItem, markUnavailable, delivery, setDeliveryAddress, setDeliveryLocation } = useCart();
   const signedIn = !!account;
+
+  // Meta ads: "started checkout", once per visit to this page (the cart can fill in just after the page opens).
+  const checkoutTracked = useRef(false);
+  useEffect(() => {
+    if (checkoutTracked.current || items.length === 0) return;
+    checkoutTracked.current = true;
+    metaTrack("InitiateCheckout", cartParams(items, subtotal));
+  }, [items, subtotal]);
 
   // Address and price come from the cart (where the customer may already have entered them); the rest is local.
   const [fulfillmentBase, setFulfillment] = useState<FulfillmentData>({
@@ -283,6 +292,8 @@ export const CheckoutClient: React.FC<{
               });
               return;
             }
+            // Before clearCart, while the lines are still here. The order number lets a server copy be matched later.
+            metaTrack("Purchase", cartParams(items, created.payable.totalKobo / 100), created.orderNumber);
             setOrderId(created.orderNumber);
             setPlaced({ branchName: created.branchName, scheduledText: created.scheduledText });
             setOrderSuccess(true);
