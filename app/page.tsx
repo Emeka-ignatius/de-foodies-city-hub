@@ -2,6 +2,7 @@ import React from "react";
 import type { Metadata } from "next";
 import { HomeClientSection } from "../components/home/HomeClientSection";
 import { getPublicMenuCatalog } from "../lib/menu-service";
+import { getHomepagePromos } from "../lib/homepage-promos";
 import { jsonLd, restaurantJsonLd } from "../lib/seo";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 export default async function Home() {
-  const { items, isBranchActive, branchName } = await getPublicMenuCatalog();
+  const [{ items, isBranchActive, branchName }, promos] = await Promise.all([getPublicMenuCatalog(), getHomepagePromos()]);
 
   return (
     <>
@@ -23,7 +24,7 @@ export default async function Home() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(restaurantJsonLd(items)) }} />
       {/* The page had no H1. Kept visually hidden so the design is unchanged; see docs/MARKETING-SEO-PLAYBOOK.md for a visible version. */}
       <h1 className="sr-only">Nigerian food delivery in Lagos: order jollof rice, fried rice, chicken and more online</h1>
-      <HomeClientSection items={items} isBranchActive={isBranchActive} branchName={branchName} />
+      <HomeClientSection items={items} isBranchActive={isBranchActive} branchName={branchName} promos={promos} />
     </>
   );
 }

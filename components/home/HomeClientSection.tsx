@@ -7,11 +7,13 @@ import { BentoMenuItem } from "@/components/bento/BentoCard";
 import { ItemDetailModal } from "@/components/menu/ItemDetailModal";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { useCart } from "@/lib/cart-store";
+import type { HomepagePromos } from "@/lib/homepage-promos";
 
 export interface HomeClientSectionProps {
   items: BentoMenuItem[];
   isBranchActive: boolean;
   branchName: string;
+  promos?: HomepagePromos;
 }
 
 const hasChoices = (item: BentoMenuItem) => (item.modifierGroups ?? []).some((g) => g.options.length > 0);
@@ -20,6 +22,7 @@ export const HomeClientSection: React.FC<HomeClientSectionProps> = ({
   items,
   isBranchActive,
   branchName,
+  promos,
 }) => {
   const [selectedItem, setSelectedItem] = useState<BentoMenuItem | null>(null);
   const [added, setAdded] = useState<{ n: number; title: string } | null>(null);
@@ -63,6 +66,7 @@ export const HomeClientSection: React.FC<HomeClientSectionProps> = ({
         branchName={branchName}
         onSelectItem={(item) => setSelectedItem(item)}
         onAddItem={quickAdd}
+        promos={promos}
       />
 
       <SiteFooter />

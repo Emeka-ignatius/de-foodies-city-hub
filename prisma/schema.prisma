@@ -152,6 +152,7 @@ model MenuItem {
   branchAvailability BranchMenuItem[]
   orderItems         InstantOrderItem[]
   mealPrep           MealPrepMenuItem?
+  seasons            SeasonDish[]
   subscriptionItems  SubscriptionItem[]
 }
 
@@ -326,6 +327,7 @@ model PromoCode {
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
   orders         InstantOrder[]
+  slides         PromoSlide[]
 
   @@index([kind, createdAt])
   @@index([ownerEmail])
@@ -551,4 +553,101 @@ model AddressLookup {
   hits      Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+enum SlideTheme {
+  MAROON
+  BLUSH
+  GOLD
+}
+
+enum SlideLink {
+  /// Adds a dish to the cart (or opens its choices)
+  DISH
+  /// Scrolls to a menu category
+  CATEGORY
+  /// Opens a page, e.g. /catering or a full https:// link
+  URL
+}
+
+/// One card in the homepage "Ongoing promos" slider.
+model PromoSlide {
+  id          String     @id @default(cuid())
+  /// Small pill above the headline, e.g. "PROMO CODE · LIVE"
+  tag         String?
+  headline    String
+  /// Shown in gold straight after the headline, e.g. "₦2,500"
+  highlight   String?
+  body        String?
+  /// Shows the code chip, and hides the slide by itself once the code is paused, ended or used up
+  promoCodeId String?
+  promo       PromoCode? @relation(fields: [promoCodeId], references: [id], onDelete: SetNull)
+  ctaLabel    String?
+  ctaType     SlideLink  @default(URL)
+  /// A dish id, a category name, or a link, depending on ctaType
+  ctaTarget   String?
+  /// e.g. "₦3,000". Empty on a dish slide = the dish's own price.
+  priceLabel  String?
+  showEndDate Boolean    @default(false)
+  imageUrl    String?
+  theme       SlideTheme @default(MAROON)
+  isActive    Boolean    @default(true)
+  startsAt    DateTime?
+  endsAt      DateTime?
+  /// Lagos weekdays it shows on, 0 = Sunday … 6 = Saturday. Empty = every day.
+  weekdays    Int[]      @default([])
+  sortOrder   Int        @default(0)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
+/// A seasonal collection (e.g. Christmas 2026): a chip in the category row, a card in the featured grid and a
+/// section of dishes. Kept after it ends, so it can be copied next year.
+model Season {
+  id            String       @id @default(cuid())
+  /// For the admin, e.g. "Christmas 2026"
+  name          String
+  /// Section heading, e.g. "Christmas specials"
+  title         String
+  /// The chip at the front of the category row, e.g. "Christmas"
+  chipLabel     String
+  /// The badge on each dish, e.g. "CHRISTMAS"
+  badgeLabel    String
+  bentoTag      String?
+  bentoTitle    String?
+  bentoText     String?
+  bentoCtaLabel String?
+  bentoImageUrl String?
+  startsAt      DateTime?
+  endsAt        DateTime?
+  isActive      Boolean      @default(false)
+  /// Hides everything for this season after endsAt, without anyone touching it
+  autoHideAtEnd Boolean      @default(true)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+  dishes        SeasonDish[]
+}
+
+model SeasonDish {
+  seasonId   String
+  menuItemId String
+  sortOrder  Int      @default(0)
+  /// Overrides the season's badge on this dish
+  badgeLabel String?
+  season     Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+
+  @@id([seasonId, menuItemId])
+}
+
+/// Homepage settings (one row, id "default")
+model SiteSettings {
+  id                 String   @id @default("default")
+  promoSliderEnabled Boolean  @default(true)
+  /// Seconds each slide stays before the next one, 2–15
+  autoplaySeconds    Int      @default(5)
+  updatedById        String?
+  updatedAt          DateTime @updatedAt
 }

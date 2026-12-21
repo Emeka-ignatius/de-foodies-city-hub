@@ -10,6 +10,10 @@ import { CategoryBar, categoryId } from "../preorder/CategoryBar";
 import { useCart } from "@/lib/cart-store";
 import { SkeletonBentoCard } from "./SkeletonBentoCard";
 import { PrepTimeNote } from "@/components/PrepTimeNote";
+import { PromoSlider } from "@/components/home/PromoSlider";
+import { SeasonBentoCard, SeasonSection, scrollToSeason } from "@/components/home/SeasonSection";
+import type { HomepagePromos, PublicSlide } from "@/lib/homepage-promos";
+import { startingPriceOf } from "@/lib/starting-price";
 
 gsap.registerPlugin(useGSAP);
 
@@ -21,7 +25,11 @@ export interface BentoGridProps {
   onSelectItem?: (item: BentoMenuItem) => void;
   /** The add (+) buttons */
   onAddItem?: (item: BentoMenuItem) => void;
+  /** Homepage promo slides and the live season (set in Admin → Promos & seasonal) */
+  promos?: HomepagePromos;
 }
+
+const naira = (n: number) => `₦${n.toLocaleString("en-NG")}`;
 
 /** Dishes grouped by category, in menu order (the dishes arrive already sorted). */
 function groupByCategory(items: BentoMenuItem[]) {
@@ -37,6 +45,7 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
   isLoading = false,
   onSelectItem,
   onAddItem,
+  promos,
 }) => {
   const gridRef = useRef<HTMLDivElement>(null);
   const { items: cartItems } = useCart();
@@ -48,6 +57,38 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
     for (const c of cartItems) m.set(c.menuItemId, (m.get(c.menuItemId) ?? 0) + c.quantity);
     return m;
   }, [cartItems]);
+
+  const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
+
+  // The season's dishes that are on this menu, in the admin's order. No dishes = no season on the page.
+  const season = promos?.season ?? null;
+  const seasonDishes = useMemo(
+    () => (season?.dishes ?? []).flatMap((d) => (byId.has(d.menuItemId) ? [{ item: byId.get(d.menuItemId)!, badge: d.badgeLabel }] : [])),
+    [season, byId],
+  );
+  const seasonLive = !!season && seasonDishes.length > 0;
+
+  // A dish slide's button only works if that dish is on the menu, so its slide shows only then.
+  const slides = useMemo(
+    () => (promos?.slides ?? []).filter((s) => s.ctaType !== "DISH" || !s.ctaTarget || byId.has(s.ctaTarget)),
+    [promos, byId],
+  );
+  const slidePrice = (s: PublicSlide) => {
+    if (s.priceLabel) return s.priceLabel;
+    const dish = s.ctaType === "DISH" && s.ctaTarget ? byId.get(s.ctaTarget) : undefined;
+    if (!dish) return null;
+    const { price, from } = startingPriceOf(dish);
+    return `${from ? "From " : ""}${naira(price)}`;
+  };
+  const slideCta = (s: PublicSlide) => {
+    if (!s.ctaTarget) return;
+    if (s.ctaType === "DISH") {
+      const dish = byId.get(s.ctaTarget);
+      if (dish) (onAddItem ?? onSelectItem)?.(dish);
+    } else if (s.ctaType === "CATEGORY") {
+      document.getElementById(categoryId(s.ctaTarget))?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
 
   // Hero = first featured combo item or featured item
   const heroItem = useMemo(
@@ -163,9 +204,16 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
       {isBranchActive && <PrepTimeNote variant="strip" />}
 
       {/* ── Categories: pinned while scrolling, highlight the section you're in, tap to jump ── */}
-      {categories.length > 1 && (
-        <CategoryBar categories={categories} className="px-5 lg:px-[max(2rem,calc((100%-80rem)/2+2rem))] shadow-[0_1px_0_var(--glass-border)]" />
+      {(categories.length > 1 || seasonLive) && (
+        <CategoryBar
+          categories={categories}
+          lead={seasonLive ? { label: season.chipLabel, onClick: scrollToSeason } : undefined}
+          className="px-5 lg:px-[max(2rem,calc((100%-80rem)/2+2rem))] shadow-[0_1px_0_var(--glass-border)]"
+        />
       )}
+
+      {/* ── Ongoing promos: under the categories, above the featured dishes ── */}
+      {slides.length > 0 && <PromoSlider slides={slides} autoplaySeconds={promos?.autoplaySeconds ?? 5} priceFor={slidePrice} onCta={slideCta} />}
 
       {/* ── Hero + Quick Picks Bento Section ── */}
       {/* Phones: the big featured cards are skipped (every dish is in the list below); keep catering one tap away */}
@@ -275,12 +323,18 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
                 </Link>
               </div>
             </div>
+
+            {/* The season's card fills the slot beside catering */}
+            {seasonLive && season.bento && <SeasonBentoCard bento={season.bento} />}
           </div>
         )}
       </section>
 
       {/* ── The whole menu, one section per category (the category bar follows along) ── */}
       <div className="max-w-7xl mx-auto px-5 lg:px-8 pt-4 pb-16 space-y-10 md:space-y-14">
+        {seasonLive && (
+          <SeasonSection season={season} dishes={seasonDishes} inCart={inCart} isBranchActive={isBranchActive} onAdd={onAddItem} onSelect={onSelectItem} />
+        )}
         {groups.map(([category, dishes]) => (
           <section key={category} id={categoryId(category)} className="scroll-mt-16" aria-labelledby={`${categoryId(category)}-h`}>
             <div className="flex items-baseline justify-between gap-3 mb-4 md:mb-6">
