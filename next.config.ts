@@ -7,16 +7,17 @@ const isDev = process.env.NODE_ENV !== "production";
  * HTML can't pull in an attacker's script or post data elsewhere.
  * - Paystack: inline checkout script + its iframe + its API.
  * - Mapbox: order-tracking map (tiles, styles, telemetry, web worker from a blob).
+ * - Meta Pixel: its script from connect.facebook.net, events sent to www.facebook.com (images are already allowed).
  * - 'unsafe-inline' scripts: Next's App Router inlines its bootstrap scripts. Moving to per-request nonces would drop
  *   this, at the cost of making every page dynamic (tracked in docs/SECURITY_OBSERVATIONS.md).
  */
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' https://js.paystack.co${isDev ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline' https://js.paystack.co https://connect.facebook.net${isDev ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline' https://paystack.com https://*.paystack.com",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  `connect-src 'self' https://api.paystack.co https://*.paystack.co https://*.paystack.com https://api.mapbox.com https://*.tiles.mapbox.com https://events.mapbox.com${isDev ? " ws: http://localhost:*" : ""}`,
+  `connect-src 'self' https://api.paystack.co https://*.paystack.co https://*.paystack.com https://api.mapbox.com https://*.tiles.mapbox.com https://events.mapbox.com https://www.facebook.com https://connect.facebook.net${isDev ? " ws: http://localhost:*" : ""}`,
   "frame-src https://checkout.paystack.com https://*.paystack.com https://*.paystack.co",
   "worker-src 'self' blob:",
   "child-src 'self' blob:",
