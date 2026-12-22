@@ -318,6 +318,9 @@
     flex-direction: column;
     height: 100dvh;
     overflow: hidden;
+    /* "clip", not just "hidden": a hidden box can still be scrolled by the browser itself (e.g. to show a focused
+       file input after the photo picker closes), which slid the whole site up and left a white screen. */
+    overflow: clip;
   }
   .app-shell-content {
     flex: 1;

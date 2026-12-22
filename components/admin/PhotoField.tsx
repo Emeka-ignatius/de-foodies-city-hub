@@ -34,7 +34,7 @@ export const PhotoField: React.FC<{ value: string; onChange: (url: string) => vo
         <div className="h-16 w-16 rounded-lg border border-dashed border-neutral-700 text-[10px] text-neutral-500 flex items-center justify-center text-center">No photo</div>
       )}
       <div className="space-y-1">
-        <label className={`${ghost} inline-block cursor-pointer`}>
+        <label className={`${ghost} relative inline-block cursor-pointer`}>
           {uploading ? "Uploading…" : value ? "Change photo" : "Upload photo"}
           <input
             type="file"
