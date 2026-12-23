@@ -69,9 +69,11 @@ export interface PromoSlideCardProps {
   preview?: boolean;
   /** Loads the first slide's photo early (it's at the top of the page) */
   priority?: boolean;
+  /** The button was used (for the visitor report) */
+  onClickAny?: () => void;
 }
 
-export function PromoSlideCard({ slide, price, onCta, onCopyCode, preview = false, priority = false }: PromoSlideCardProps) {
+export function PromoSlideCard({ slide, price, onCta, onCopyCode, preview = false, priority = false, onClickAny }: PromoSlideCardProps) {
   const t = THEMES[slide.theme];
   const isBlush = slide.theme === "BLUSH";
   const ctaClass = "inline-flex h-11 items-center gap-1 rounded-full px-5 text-sm font-extrabold whitespace-nowrap transition-transform hover:scale-[1.03] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2";
@@ -84,12 +86,16 @@ export function PromoSlideCard({ slide, price, onCta, onCopyCode, preview = fals
       cta = <span className={ctaClass} style={ctaStyle}>{label}</span>;
     } else if (slide.ctaType === "URL" && slide.ctaTarget) {
       cta = slide.ctaTarget.startsWith("/") ? (
-        <Link href={slide.ctaTarget} className={ctaClass} style={ctaStyle}>{label}</Link>
+        <Link href={slide.ctaTarget} onClick={onClickAny} className={ctaClass} style={ctaStyle}>{label}</Link>
       ) : (
-        <a href={slide.ctaTarget} target="_blank" rel="noopener noreferrer" className={ctaClass} style={ctaStyle}>{label}</a>
+        <a href={slide.ctaTarget} onClick={onClickAny} target="_blank" rel="noopener noreferrer" className={ctaClass} style={ctaStyle}>{label}</a>
       );
     } else {
-      cta = <button type="button" onClick={onCta} className={ctaClass} style={ctaStyle}>{label}</button>;
+      cta = (
+        <button type="button" onClick={() => { onClickAny?.(); onCta?.(); }} className={ctaClass} style={ctaStyle}>
+          {label}
+        </button>
+      );
     }
   }
 

@@ -12,6 +12,7 @@ import { Toaster } from "sonner";
 import { ClientShell } from "@/components/layout/ClientShell";
 import { SiteAnalytics } from "@/components/analytics/SiteAnalytics";
 import { MetaPixel } from "@/components/analytics/MetaPixel";
+import { Footprints } from "@/components/analytics/Footprints";
 
 const montserrat = Montserrat({
   subsets: ["latin"],
@@ -93,6 +94,8 @@ export default async function RootLayout({
           <SiteAnalytics />
           {/* Meta Pixel for Facebook/Instagram ads: off until NEXT_PUBLIC_META_PIXEL_ID is set */}
           <MetaPixel />
+          {/* Our own visitor footprints (Admin → Marketing → Visitors); staff are left out */}
+          <Footprints role={session?.user?.role} />
           {/* ClientShell: CartProvider + Navbar (live count) + CartDrawer + page content */}
           <ClientShell
             userEmail={session?.user?.email}

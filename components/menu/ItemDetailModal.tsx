@@ -12,6 +12,7 @@ import Image from "next/image";
 import { BentoMenuItem } from "@/components/bento/BentoCard";
 import { useCart } from "@/lib/cart-store";
 import { metaTrack } from "@/lib/meta-pixel";
+import { footprint } from "@/lib/footprints";
 import { startingPriceOf } from "@/lib/starting-price";
 import {
   IModifierGroup,
@@ -120,6 +121,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
     if (!item) return;
     const { price } = startingPriceOf(item);
     metaTrack("ViewContent", { content_type: "product", content_ids: [item.id], content_name: item.title, value: price, currency: "NGN" });
+    footprint("dish_view", { menuItemId: item.id, label: item.title, value: price, path: window.location.pathname });
   }, [item]);
 
   // Close on Escape

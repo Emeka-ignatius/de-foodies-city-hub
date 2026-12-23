@@ -16,6 +16,7 @@ import { ICartItem, ICartState, ISelectedModifier } from "./types";
 import type { LocatedAddress } from "@/components/delivery/AddressSearch";
 import { tokenAlive } from "./delivery-token";
 import { cartParams, metaTrack } from "./meta-pixel";
+import { footprint } from "./footprints";
 
 /** Where the order is going, kept with the cart so the price shown in the cart is the one checkout starts from. */
 export interface DeliveryDraft {
@@ -244,6 +245,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({
   const addItem = useCallback((payload: Omit<ICartItem, "cartLineId" | "lineTotal">) => {
     dispatch({ type: "ADD_ITEM", payload });
     metaTrack("AddToCart", { ...cartParams([payload]), content_name: payload.title });
+    footprint("add_to_cart", { menuItemId: payload.menuItemId, label: payload.title, value: payload.lineUnitPrice * payload.quantity, path: window.location.pathname });
   }, []);
   const removeItem = useCallback(
     (cartLineId: string) => dispatch({ type: "REMOVE_ITEM", cartLineId }),
