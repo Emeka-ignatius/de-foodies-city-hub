@@ -90,7 +90,7 @@ export function faqs(f: BusinessFacts = businessFacts()): Faq[] {
   const list: Faq[] = [
     {
       q: "What is De-Foodies City Hub?",
-      a: `De-Foodies City Hub is an online Nigerian food delivery kitchen in ${f.city}. You order home-style Nigerian dishes such as jollof rice, fried rice, coconut rice, spaghetti, chicken, turkey and plantain on our website, pay online, and track your order live until it reaches you.`,
+      a: `De-Foodies City Hub is an online Nigerian food delivery kitchen in ${f.city}. You order home-style Nigerian dishes such as jollof rice, fried rice, coconut rice, stir-fry spaghetti, chicken, turkey and plantain on our website, pay online, and track your order live until it reaches you.`,
     },
     {
       q: `Do you deliver Nigerian food in ${f.city}?`,
@@ -98,7 +98,11 @@ export function faqs(f: BusinessFacts = businessFacts()): Faq[] {
     },
     {
       q: "What food is on the De-Foodies menu?",
-      a: "Rice dishes (jollof rice, fried rice, coconut rice and white rice by the scoop), spaghetti, proteins (chicken drumstick, chicken thigh, turkey, beef, eggs, sausage), extras (plantain, salad, stew) and combos such as Rice & Chicken and the Turkey Rice Feast. Prices are shown in naira on the menu.",
+      a: "Rice dishes (jollof rice, fried rice, coconut rice and white rice by the scoop), stir-fry spaghetti, proteins (chicken drumstick, chicken thigh, turkey, beef, eggs, sausage), extras (plantain, salad, stew) and combos such as Rice & Chicken and the Turkey Rice Feast. Prices are shown in naira on the menu.",
+    },
+    {
+      q: `Where can I buy stir-fry spaghetti in ${f.city}?`,
+      a: `From De-Foodies City Hub. We cook stir-fry spaghetti fresh after you order, on its own, with chicken or turkey, or as the Spaghetti Combo with protein, egg and plantain, and deliver it across ${where}. Prices are shown in naira on the menu.`,
     },
     {
       q: "Can I order Nigerian soups like egusi or ogbono?",
@@ -267,7 +271,7 @@ export function restaurantJsonLd(items: Pick<BentoMenuItem, "id" | "title" | "de
     url: f.url,
     image: abs(f.url, BRAND.logoPath),
     logo: abs(f.url, BRAND.logoPath),
-    description: `Online Nigerian food delivery in ${f.city}: jollof rice, fried rice, coconut rice, spaghetti, chicken, turkey, plantain and made-to-order soups. Order online, pay with Paystack and track your delivery live.`,
+    description: `Online Nigerian food delivery in ${f.city}: jollof rice, fried rice, coconut rice, stir-fry spaghetti, chicken, turkey, plantain and made-to-order soups. Order online, pay with Paystack and track your delivery live.`,
     servesCuisine: ["Nigerian", "West African", "African"],
     priceRange: prices.length ? `₦${Math.min(...prices).toLocaleString("en-NG")} - ₦${Math.max(...prices).toLocaleString("en-NG")}` : "₦₦",
     currenciesAccepted: BRAND.currency,
