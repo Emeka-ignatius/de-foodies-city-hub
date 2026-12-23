@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 import { toast } from "sonner";
 import type { PublicSlide } from "@/lib/homepage-promos";
 import { saveCode } from "@/lib/visit-store";
+import { footprint } from "@/lib/footprints";
 import { PromoSlideCard } from "./PromoSlideCard";
 
 const REDUCED = "(prefers-reduced-motion: reduce)";
@@ -77,6 +78,7 @@ export function PromoSlider({ slides, autoplaySeconds, priceFor, onCta }: PromoS
 
   const copy = async (code: string) => {
     saveCode(code);
+    footprint("code_copy", { label: code, path: window.location.pathname });
     try {
       await navigator.clipboard.writeText(code);
     } catch {
@@ -134,7 +136,7 @@ export function PromoSlider({ slides, autoplaySeconds, priceFor, onCta }: PromoS
             aria-label={`${n + 1} of ${count}`}
             className="snap-start shrink-0 h-[224px] md:h-[320px] w-[min(322px,calc(100%-24px))] md:w-[80%]"
           >
-            <PromoSlideCard slide={s} price={priceFor(s)} onCta={() => onCta(s)} onCopyCode={copy} priority={n === 0} />
+            <PromoSlideCard slide={s} price={priceFor(s)} onCta={() => onCta(s)} onCopyCode={copy} onClickAny={() => footprint("slide_click", { label: s.headline, path: window.location.pathname })} priority={n === 0} />
           </div>
         ))}
         {/* Room after the last slide, so it can sit at the front like the others */}

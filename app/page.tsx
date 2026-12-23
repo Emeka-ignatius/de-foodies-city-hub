@@ -11,7 +11,7 @@ export const metadata: Metadata = {
   // "absolute" skips the "| De-Foodies City Hub" template: the brand is already in the title.
   title: { absolute: "Order Nigerian Food Online in Lagos | De-Foodies City Hub" },
   description:
-    "Jollof rice, fried rice, coconut rice, spaghetti, chicken, turkey and plantain, delivered fresh in Lagos. See prices in naira, pay with Paystack and track your order live.",
+    "Jollof rice, fried rice, coconut rice, stir-fry spaghetti, chicken, turkey and plantain, delivered fresh in Lagos. See prices in naira, pay with Paystack and track your order live.",
   alternates: { canonical: "/" },
 };
 

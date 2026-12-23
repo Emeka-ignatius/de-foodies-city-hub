@@ -12,6 +12,7 @@ import { Toaster } from "sonner";
 import { ClientShell } from "@/components/layout/ClientShell";
 import { SiteAnalytics } from "@/components/analytics/SiteAnalytics";
 import { MetaPixel } from "@/components/analytics/MetaPixel";
+import { Footprints } from "@/components/analytics/Footprints";
 
 const montserrat = Montserrat({
   subsets: ["latin"],
@@ -27,7 +28,7 @@ const inter = Inter({
 
 const DEFAULT_TITLE = "De-Foodies City Hub | Nigerian Food Delivery in Lagos";
 const DEFAULT_DESCRIPTION =
-  "Order authentic Nigerian food online in Lagos: jollof rice, fried rice, coconut rice, spaghetti, chicken, turkey and made-to-order soups. Pay with Paystack and track your delivery live.";
+  "Order authentic Nigerian food online in Lagos: jollof rice, fried rice, coconut rice, stir-fry spaghetti, chicken, turkey and made-to-order soups. Pay with Paystack and track your delivery live.";
 
 export const metadata: Metadata = {
   // Makes every relative URL (canonical, Open Graph image) absolute. Set NEXT_PUBLIC_APP_URL to the live domain.
@@ -93,6 +94,8 @@ export default async function RootLayout({
           <SiteAnalytics />
           {/* Meta Pixel for Facebook/Instagram ads: off until NEXT_PUBLIC_META_PIXEL_ID is set */}
           <MetaPixel />
+          {/* Our own visitor footprints (Admin → Marketing → Visitors); staff are left out */}
+          <Footprints role={session?.user?.role} />
           {/* ClientShell: CartProvider + Navbar (live count) + CartDrawer + page content */}
           <ClientShell
             userEmail={session?.user?.email}

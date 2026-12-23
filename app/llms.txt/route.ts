@@ -28,7 +28,7 @@ export async function GET() {
     "",
     "## Key facts",
     `- Website: ${f.url}`,
-    `- Cuisine: Nigerian (jollof rice, fried rice, coconut rice, spaghetti, chicken, turkey, plantain, made-to-order soups)`,
+    `- Cuisine: Nigerian (jollof rice, fried rice, coconut rice, stir-fry spaghetti, chicken, turkey, plantain, made-to-order soups)`,
     `- Service area: ${serviceAreaPhrase(f)}`,
     `- Ordering: online at ${f.url}; delivery only for now`,
     `- Payment: online via Paystack, prices in Nigerian naira (NGN)`,

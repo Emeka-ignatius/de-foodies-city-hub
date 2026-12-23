@@ -252,6 +252,9 @@ model InstantOrder {
   trafficMedium       String?
   trafficCampaign     String?
   landingPage         String?
+  /// The site visit this order was placed in (SiteVisit.id). No database link on purpose: a blocked tracker must
+  /// never stop an order.
+  visitId             String?
   /// Who the customer chose to deliver: "chowdeck" or "own" (our rider). Null = standard fee, staff decide.
   deliveryCourier     String?
   /// Chowdeck booking: their delivery reference and last known status
@@ -276,6 +279,7 @@ model InstantOrder {
   /// Counting how often a promo code was used, and finding a customer's earlier orders by phone
   @@index([promoCodeId, paymentStatus])
   @@index([guestPhone])
+  @@index([visitId])
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -650,4 +654,56 @@ model SiteSettings {
   autoplaySeconds    Int      @default(5)
   updatedById        String?
   updatedAt          DateTime @updatedAt
+}
+
+/// One visit: a visitor's run of pages until they've been away for 30 minutes. Anonymous: random ids made in the
+/// browser, no names, emails or IP addresses. Deleted after 180 days.
+model SiteVisit {
+  /// Random, made in the browser
+  id          String           @id
+  /// Random, kept on the device, so a returning visitor is recognised
+  visitorId   String
+  isReturning Boolean          @default(false)
+  startedAt   DateTime         @default(now())
+  lastSeenAt  DateTime         @default(now())
+  /// mobile | tablet | desktop
+  device      String
+  os          String
+  /// Includes in-app browsers, e.g. "TikTok app", "Instagram app"
+  browser     String
+  /// e.g. "390x844"
+  screen      String?
+  /// From Vercel's location headers (never the IP itself)
+  city        String?
+  region      String?
+  country     String?
+  source      String           @default("direct")
+  medium      String?
+  campaign    String?
+  landingPage String?
+  pageViews   Int              @default(0)
+  signedIn    Boolean          @default(false)
+  events      SiteVisitEvent[]
+
+  @@index([startedAt])
+  @@index([visitorId])
+}
+
+/// One step in a visit: a page, a dish opened, an add to cart, checkout, payment… (lib/footprints-events.ts)
+model SiteVisitEvent {
+  id         String    @id @default(cuid())
+  visitId    String
+  type       String
+  path       String?
+  menuItemId String?
+  /// Extra detail: why a checkout failed, which contact link, which slide…
+  label      String?
+  /// Naira, for carts and payments
+  value      Int?
+  createdAt  DateTime  @default(now())
+  visit      SiteVisit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+
+  @@index([visitId, createdAt])
+  @@index([type, createdAt])
+  @@index([createdAt])
 }

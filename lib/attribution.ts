@@ -102,13 +102,14 @@ export function classifyVisit(v: { search: string; referrer: string; userAgent: 
 }
 
 /** What the server saves on the order. Anything missing or odd becomes "direct". */
-export function orderAttribution(v: Partial<Visit> | null | undefined) {
+export function orderAttribution(v: (Partial<Visit> & { visitId?: string }) | null | undefined) {
   const landing = typeof v?.landing === "string" && /^\/[A-Za-z0-9/_-]*$/.test(v.landing) ? v.landing.slice(0, 120) : null;
   return {
     trafficSource: cleanSource(v?.source) ?? "direct",
     trafficMedium: cleanLabel(v?.medium) ?? null,
     trafficCampaign: cleanLabel(v?.campaign) ?? null,
     landingPage: landing,
+    visitId: typeof v?.visitId === "string" && /^[A-Za-z0-9-]{12,40}$/.test(v.visitId) ? v.visitId : null,
   };
 }
 

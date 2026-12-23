@@ -19,6 +19,8 @@ export const VisitSchema = z
     medium: z.string().max(500).optional(),
     campaign: z.string().max(500).optional(),
     landing: z.string().max(500).optional(),
+    /** The footprints visit (lib/footprints.ts). Kept only if it looks like one of our random ids. */
+    visitId: z.string().max(500).optional(),
   })
   .optional()
   .catch(undefined);

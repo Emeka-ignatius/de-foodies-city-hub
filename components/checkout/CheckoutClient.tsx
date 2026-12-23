@@ -23,6 +23,7 @@ import { currentVisit } from "@/lib/visit-store";
 import { PaymentFailedBanner, type CheckoutNoticeData } from "./PaymentFailedBanner";
 import { openPaystackModal } from "@/lib/paystack";
 import { cartParams, metaTrack } from "@/lib/meta-pixel";
+import { footprint, visitIds } from "@/lib/footprints";
 import { validateCustomer } from "@/lib/checkout-validation";
 import { PREP_RANGE } from "@/lib/prep-time";
 import { createInstantOrderAction, verifyPaystackPaymentAction } from "@/actions/orders";
@@ -51,6 +52,7 @@ export const CheckoutClient: React.FC<{
     if (checkoutTracked.current || items.length === 0) return;
     checkoutTracked.current = true;
     metaTrack("InitiateCheckout", cartParams(items, subtotal));
+    footprint("checkout_start", { value: subtotal, path: "/checkout" });
   }, [items, subtotal]);
 
   // Address and price come from the cart (where the customer may already have entered them); the rest is local.
@@ -177,7 +179,10 @@ export const CheckoutClient: React.FC<{
       return;
     }
     const missing = validate();
-    if (Object.keys(missing.customer).length + Object.keys(missing.fulfillment).length > 0) return promptMissing(missing);
+    if (Object.keys(missing.customer).length + Object.keys(missing.fulfillment).length > 0) {
+      footprint("checkout_issue", { label: `missing: ${[...Object.keys(missing.fulfillment), ...Object.keys(missing.customer)].join(", ")}`, path: "/checkout" });
+      return promptMissing(missing);
+    }
 
     setIsProcessing(true);
 
@@ -204,7 +209,8 @@ export const CheckoutClient: React.FC<{
         guestPhone: customer.phone.trim() || undefined,
         marketingConsent: customer.marketing,
         promoCode: promo.discount > 0 ? promo.applied?.code : undefined,
-        visit: currentVisit(),
+        // The visit id ties this order to its footprints (Admin → Marketing → Visitors)
+        visit: { ...currentVisit(), visitId: visitIds()?.visitId },
         items: items.map((item) => ({
           menuItemId: item.menuItemId,
           quantity: item.quantity,
@@ -217,6 +223,7 @@ export const CheckoutClient: React.FC<{
 
       if (!result.ok) {
         setIsProcessing(false);
+        footprint("checkout_issue", { label: result.code, path: "/checkout" });
         if (result.code === "KITCHEN_CLOSED") {
           // Opening hours moved on while they were checking out: show fresh options rather than a dead end.
           if (fulfillment.type === "DELIVERY") setDeliveryLocation(null); // the address is searched again for fresh options
@@ -267,6 +274,7 @@ export const CheckoutClient: React.FC<{
     }
 
     // Step 2: take payment.
+    footprint("payment_open", { value: Math.round(created.payable.totalKobo / 100), label: created.orderNumber, path: "/checkout" });
     const pKey = paystackPublicKey || process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY || "";
     let settled = false; // Paystack can fire onClose after onSuccess; a successful payment must never look cancelled
 
@@ -284,6 +292,7 @@ export const CheckoutClient: React.FC<{
           try {
             const verified = await verifyPaystackPaymentAction(reference);
             if (!verified.success) {
+              footprint("payment_unconfirmed", { label: created.orderNumber, path: "/checkout" });
               setNotice({
                 kind: "warning",
                 title: "We couldn't confirm your payment yet",
@@ -294,6 +303,7 @@ export const CheckoutClient: React.FC<{
             }
             // Before clearCart, while the lines are still here. The order number lets a server copy be matched later.
             metaTrack("Purchase", cartParams(items, created.payable.totalKobo / 100), created.orderNumber);
+            footprint("purchase", { value: Math.round(created.payable.totalKobo / 100), label: created.orderNumber, path: "/checkout" });
             setOrderId(created.orderNumber);
             setPlaced({ branchName: created.branchName, scheduledText: created.scheduledText });
             setOrderSuccess(true);
@@ -320,6 +330,7 @@ export const CheckoutClient: React.FC<{
         onClose: () => {
           if (settled) return;
           setIsProcessing(false);
+          footprint("payment_cancel", { label: created.orderNumber, path: "/checkout" });
           setNotice({
             kind: "warning",
             title: "Payment not completed",

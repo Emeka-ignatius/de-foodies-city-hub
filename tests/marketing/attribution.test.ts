@@ -38,7 +38,7 @@ describe("where a visitor came from", () => {
 
 describe("what is saved on the order", () => {
   it("no visit means direct", () => {
-    expect(orderAttribution(undefined)).toEqual({ trafficSource: "direct", trafficMedium: null, trafficCampaign: null, landingPage: null });
+    expect(orderAttribution(undefined)).toEqual({ trafficSource: "direct", trafficMedium: null, trafficCampaign: null, landingPage: null, visitId: null });
   });
 
   it("strips anything that isn't a plain label, and refuses odd landing pages", () => {

@@ -135,7 +135,7 @@ export default async function SoupsPage({ searchParams }: { searchParams: Promis
           <CrossLinks
             links={[
               { href: "/catering", title: "Event catering", text: "Jollof, fried rice, chicken, turkey and soups for weddings, birthdays, office lunches and memorials." },
-              { href: "/", title: bare ? "Pre-order our menu" : "Order from the menu", text: "Jollof, fried and coconut rice, spaghetti, chicken, turkey and plantain, with prices in naira." },
+              { href: "/", title: bare ? "Pre-order our menu" : "Order from the menu", text: "Jollof, fried and coconut rice, stir-fry spaghetti, chicken, turkey and plantain, with prices in naira." },
             ]}
           />
         </section>

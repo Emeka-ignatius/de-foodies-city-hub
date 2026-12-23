@@ -4,22 +4,37 @@ import { toCsv, type Cell } from "../../../../../lib/csv";
 import { REPORT_DAYS, ordersExport, trafficReport } from "../../../../../lib/marketing-report";
 import { metaAdsReport } from "../../../../../lib/meta-ads";
 import { matchCampaigns } from "../../../../../lib/ads-match";
+import { VISITOR_DAYS, stepsExport, visitsExport } from "../../../../../lib/footprints-report";
 
 export const dynamic = "force-dynamic";
 
-/** Marketing spreadsheets (ADMIN / SYSTEM_ADMIN): ?type=orders (one row per paid order) or ?type=summary. */
+/** Marketing spreadsheets (ADMIN / SYSTEM_ADMIN): ?type=orders | summary | visits (one row per visit) | steps (every footprint). */
 export async function GET(req: NextRequest) {
   const role = (await auth())?.user?.role;
   if (role !== "ADMIN" && role !== "SYSTEM_ADMIN") {
     return NextResponse.json({ error: "Only admins can export marketing data." }, { status: 403 });
   }
   const wanted = Number(req.nextUrl.searchParams.get("days"));
-  const days = REPORT_DAYS.includes(wanted) ? wanted : 30;
-  const type = req.nextUrl.searchParams.get("type") === "orders" ? "orders" : "summary";
+  const asked = req.nextUrl.searchParams.get("type");
+  const type = asked === "orders" || asked === "visits" || asked === "steps" ? asked : "summary";
+  const allowed = type === "visits" || type === "steps" ? VISITOR_DAYS : REPORT_DAYS;
+  const days = allowed.includes(wanted) ? wanted : type === "visits" || type === "steps" ? 7 : 30;
   const stamp = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(new Date());
 
   let rows: Cell[][];
-  if (type === "orders") {
+  if (type === "visits") {
+    const visits = await visitsExport(days);
+    rows = [
+      ["Started (Lagos)", "Minutes", "Visitor", "New or returning", "Device", "System", "Browser or app", "Screen", "City", "Region", "Country", "Source", "Medium", "Campaign", "Landing page", "Pages", "Steps", "Got as far as", "Order", "Paid (₦)"],
+      ...visits.map((v) => [v.started, v.minutes, v.visitor, v.returning, v.device, v.os, v.browser, v.screen, v.city, v.region, v.country, v.source, v.medium, v.campaign, v.landingPage, v.pages, v.steps, v.furthest, v.order, v.paid]),
+    ];
+  } else if (type === "steps") {
+    const steps = await stepsExport(days);
+    rows = [
+      ["Time (Lagos)", "Visit", "Visitor", "Device", "Source", "Step", "What happened", "Page", "Dish", "Amount (₦)"],
+      ...steps.map((s) => [s.at, s.visit, s.visitor, s.device, s.source, s.step, s.description, s.page, s.dish, s.amount]),
+    ];
+  } else if (type === "orders") {
     const orders = await ordersExport(days);
     rows = [
       ["Date (Lagos)", "Order", "Branch", "Type", "Area", "Source", "Medium", "Campaign", "Landing page", "Code", "Food (₦)", "Discount (₦)", "Food after discount (₦)", "Delivery fee (₦)", "Pack fee (₦)", "Customer", "Status"],
