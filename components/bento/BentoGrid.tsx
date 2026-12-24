@@ -10,6 +10,9 @@ import { CategoryBar, categoryId } from "../preorder/CategoryBar";
 import { useCart } from "@/lib/cart-store";
 import { SkeletonBentoCard } from "./SkeletonBentoCard";
 import { PrepTimeNote } from "@/components/PrepTimeNote";
+import { SiteStatusBanner } from "@/components/SiteStatusBanner";
+import { useSiteStatus } from "@/lib/site-status-client";
+import type { SiteStatus } from "@/lib/branch-pause";
 import { PromoSlider } from "@/components/home/PromoSlider";
 import { SeasonBentoCard, SeasonSection, scrollToSeason } from "@/components/home/SeasonSection";
 import type { HomepagePromos, PublicSlide } from "@/lib/homepage-promos";
@@ -21,6 +24,8 @@ export interface BentoGridProps {
   items: BentoMenuItem[];
   isBranchActive?: boolean;
   branchName?: string;
+  /** Open, not cooking right now (orders are cooked later), or not taking orders */
+  status?: SiteStatus;
   isLoading?: boolean;
   onSelectItem?: (item: BentoMenuItem) => void;
   /** The add (+) buttons */
@@ -41,7 +46,7 @@ function groupByCategory(items: BentoMenuItem[]) {
 export const BentoGrid: React.FC<BentoGridProps> = ({
   items,
   isBranchActive = true,
-  branchName = "De-Foodies City Hub",
+  status,
   isLoading = false,
   onSelectItem,
   onAddItem,
@@ -49,6 +54,10 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
 }) => {
   const gridRef = useRef<HTMLDivElement>(null);
   const { items: cartItems } = useCart();
+  // The live answer (the kitchen may be paused while this page is open), or what the server saw until it arrives.
+  const live = useSiteStatus(status);
+  const shown: SiteStatus = live ?? (isBranchActive ? { kind: "open" } : { kind: "stopped", at: null, atText: null, note: "" });
+  const taking = shown.kind !== "stopped"; // the add buttons work unless no orders are being taken
 
   const groups = useMemo(() => groupByCategory(items), [items]);
   const categories = useMemo(() => groups.map(([name]) => name), [groups]);
@@ -166,42 +175,13 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
 
   return (
     <div className="w-full" ref={gridRef}>
-      {/* ── Branch Closed Banner (Full Width above grid per 01-home-menu-browse.md) ── */}
-      {!isBranchActive && (
-        <div
-          role="alert"
-          aria-live="assertive"
-          className="mx-5 lg:mx-8 mt-6 rounded-2xl px-6 py-4 flex items-center gap-4 shadow-lg border"
-          style={{
-            background: "rgba(248,113,113,0.1)",
-            borderColor: "rgba(248,113,113,0.35)",
-          }}>
-          <span
-            className="h-11 w-11 shrink-0 rounded-full flex items-center justify-center text-lg font-black"
-            style={{
-              background: "rgba(248,113,113,0.2)",
-              color: "var(--brand-error)",
-            }}
-            aria-hidden="true">
-            !
-          </span>
-          <div>
-            <p
-              className="font-heading font-bold text-base"
-              style={{ color: "var(--brand-on-surface)" }}>
-              This location is currently closed for orders.
-            </p>
-            <p
-              className="text-xs sm:text-sm mt-0.5"
-              style={{ color: "var(--brand-secondary-text)" }}>
-              Ordering is paused at {branchName}. You can still browse our complete menu below.
-            </p>
-          </div>
-        </div>
-      )}
+      {/* ── Not cooking right now / not taking orders: said once, plainly, with when we're back ── */}
+      <div className="mx-5 lg:mx-8 mt-6 empty:hidden">
+        <SiteStatusBanner status={shown} />
+      </div>
 
       {/* ── How long food takes: everything is cooked after the order ── */}
-      {isBranchActive && <PrepTimeNote variant="strip" />}
+      {shown.kind === "open" && <PrepTimeNote variant="strip" status={shown} />}
 
       {/* ── Categories: pinned while scrolling, highlight the section you're in, tap to jump ── */}
       {(categories.length > 1 || seasonLive) && (
@@ -238,7 +218,7 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
               <div className="col-span-1 md:col-span-2 row-span-2">
                 <BentoCard
                   item={heroItem}
-                  isBranchActive={isBranchActive}
+                  isBranchActive={taking}
                   variant="hero"
                   onSelect={onSelectItem}
                   onAdd={onAddItem}
@@ -252,7 +232,7 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
               <div key={item.id} className="col-span-1 row-span-1">
                 <BentoCard
                   item={item}
-                  isBranchActive={isBranchActive}
+                  isBranchActive={taking}
                   variant="standard"
                   onSelect={onSelectItem}
                   onAdd={onAddItem}
@@ -333,7 +313,7 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
       {/* ── The whole menu, one section per category (the category bar follows along) ── */}
       <div className="max-w-7xl mx-auto px-5 lg:px-8 pt-4 pb-16 space-y-10 md:space-y-14">
         {seasonLive && (
-          <SeasonSection season={season} dishes={seasonDishes} inCart={inCart} isBranchActive={isBranchActive} onAdd={onAddItem} onSelect={onSelectItem} />
+          <SeasonSection season={season} dishes={seasonDishes} inCart={inCart} isBranchActive={taking} onAdd={onAddItem} onSelect={onSelectItem} />
         )}
         {groups.map(([category, dishes]) => (
           <section key={category} id={categoryId(category)} className="scroll-mt-16" aria-labelledby={`${categoryId(category)}-h`}>
@@ -349,7 +329,7 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
             {/* Phones: compact rows */}
             <div className="md:hidden flex flex-col gap-3">
               {dishes.map((item) => (
-                <MenuRow key={item.id} item={item} inCart={inCart.get(item.id) ?? 0} isBranchActive={isBranchActive} onAdd={onAddItem} onSelect={onSelectItem} />
+                <MenuRow key={item.id} item={item} inCart={inCart.get(item.id) ?? 0} isBranchActive={taking} onAdd={onAddItem} onSelect={onSelectItem} />
               ))}
             </div>
 
@@ -357,7 +337,7 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
             <div className="hidden md:grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 sm:gap-7 auto-rows-[minmax(380px,auto)]">
               {dishes.map((item) => (
                 <div key={item.id} className="h-full">
-                  <BentoCard item={item} isBranchActive={isBranchActive} variant="standard" onSelect={onSelectItem} onAdd={onAddItem} className="h-full" />
+                  <BentoCard item={item} isBranchActive={taking} variant="standard" onSelect={onSelectItem} onAdd={onAddItem} className="h-full" />
                 </div>
               ))}
             </div>

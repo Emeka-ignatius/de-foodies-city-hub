@@ -23,6 +23,7 @@ const mockTx = {
   branch: {
     findUnique: vi.fn(),
     findFirst: vi.fn(),
+    findMany: vi.fn().mockResolvedValue([]),
   },
 
   menuItem: {
@@ -369,5 +370,55 @@ describe("createInstantOrderAction & CreateOrderSchema", () => {
       expect(res.ok).toBe(true);
       expect(mockTx.diningTable.findUnique).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("a paused branch", () => {
+  const order = (extra: Record<string, unknown> = {}) =>
+    createInstantOrderAction({
+      branchId: "branch-1",
+      fulfillmentType: FulfillmentType.PICKUP,
+      items: [{ menuItemId: "item-1", quantity: 1, selectedModifiers: [] }],
+      ...extra,
+    } as Parameters<typeof placeOrder>[0]);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetRateLimits();
+    mockEnabledTypes.mockResolvedValue(["DELIVERY", "PICKUP", "DINE_IN"]);
+    mockTx.branch.findMany.mockResolvedValue([]);
+  });
+
+  it("a full stop refuses the order with the note and when we're back, and charges nothing", async () => {
+    const back = new Date(Date.now() + 20 * 3_600_000);
+    mockTx.branch.findUnique.mockResolvedValueOnce({ id: "branch-1", isActive: true, pauseMode: "STOP", pausedUntil: back, pauseNote: "We're resting today." });
+    const res = await order();
+    expect(res).toMatchObject({ ok: false, code: "BRANCH_CLOSED" });
+    if (!res.ok) {
+      expect(res.message).toContain("We're resting today.");
+      expect(res.message).toContain("We're back");
+    }
+    expect(mockTx.instantOrder.create).not.toHaveBeenCalled();
+  });
+
+  it("a pause that takes orders for later needs the customer to agree to the later time", async () => {
+    const back = new Date(Date.now() + 20 * 3_600_000);
+    mockTx.branch.findUnique.mockResolvedValueOnce({ id: "branch-1", isActive: true, pauseMode: "LATER", pausedUntil: back });
+    expect(await order()).toMatchObject({ ok: false, code: "KITCHEN_CLOSED" });
+    expect(mockTx.instantOrder.create).not.toHaveBeenCalled();
+  });
+
+  it("a pause that takes orders for later books the order for when it ends", async () => {
+    const back = new Date(Date.now() + 20 * 3_600_000);
+    mockTx.branch.findUnique.mockResolvedValue({ id: "branch-1", name: "Main", isActive: true, pauseMode: "LATER", pausedUntil: back });
+    mockTx.menuItem.findMany.mockResolvedValueOnce([{ id: "item-1", title: "Jollof Rice", basePrice: "2000.00", isAvailable: true, modifierGroups: [], category: { slug: "rice" } }]);
+    mockTx.branchMenuItem.findMany.mockResolvedValueOnce([]);
+    mockTx.instantOrder.create.mockResolvedValueOnce({ id: "o1", orderNumber: "DF-1", totalAmount: "2000.00", status: "AWAITING_PAYMENT", paymentStatus: "PENDING" });
+    mockTx.instantOrderItem.create.mockResolvedValue({ id: "i1" });
+
+    const res = await order({ when: "later" });
+    expect(res).toMatchObject({ ok: true });
+    const data = mockTx.instantOrder.create.mock.calls[0][0].data;
+    expect(data.scheduledFor).toEqual(back); // open all day, so it starts the moment the pause ends
   });
 });

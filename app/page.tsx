@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 export default async function Home() {
-  const [{ items, isBranchActive, branchName }, promos] = await Promise.all([getPublicMenuCatalog(), getHomepagePromos()]);
+  const [{ items, isBranchActive, branchName, status }, promos] = await Promise.all([getPublicMenuCatalog(), getHomepagePromos()]);
 
   return (
     <>
@@ -24,7 +24,7 @@ export default async function Home() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(restaurantJsonLd(items)) }} />
       {/* The page had no H1. Kept visually hidden so the design is unchanged; see docs/MARKETING-SEO-PLAYBOOK.md for a visible version. */}
       <h1 className="sr-only">Nigerian food delivery in Lagos: order jollof rice, fried rice, chicken and more online</h1>
-      <HomeClientSection items={items} isBranchActive={isBranchActive} branchName={branchName} promos={promos} />
+      <HomeClientSection items={items} isBranchActive={isBranchActive} branchName={branchName} status={status} promos={promos} />
     </>
   );
 }

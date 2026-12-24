@@ -26,6 +26,9 @@ import { cartParams, metaTrack } from "@/lib/meta-pixel";
 import { footprint, visitIds } from "@/lib/footprints";
 import { validateCustomer } from "@/lib/checkout-validation";
 import { PREP_RANGE } from "@/lib/prep-time";
+import { SiteStatusBanner } from "@/components/SiteStatusBanner";
+import { refreshSiteStatus, useSiteStatus } from "@/lib/site-status-client";
+import { statusCopy, type SiteStatus } from "@/lib/branch-pause";
 import { createInstantOrderAction, verifyPaystackPaymentAction } from "@/actions/orders";
 import { getAvailableTablesAction } from "@/actions/tables";
 
@@ -41,8 +44,12 @@ export const CheckoutClient: React.FC<{
   paystackPublicKey?: string;
   branches: BranchOption[];
   fulfillmentTypes: FulfillmentType[];
-}> = ({ account = null, paystackPublicKey, branches, fulfillmentTypes }) => {
+  /** What the kitchen is doing when the page loaded; kept up to date while it's open */
+  initialStatus?: SiteStatus;
+}> = ({ account = null, paystackPublicKey, branches, fulfillmentTypes, initialStatus = { kind: "open" } }) => {
   const router = useRouter();
+  const status = useSiteStatus(initialStatus) ?? initialStatus;
+  const closed = status.kind === "stopped";
   const { items, subtotal, clearCart, removeItem, markUnavailable, delivery, setDeliveryAddress, setDeliveryLocation } = useCart();
   const signedIn = !!account;
 
@@ -230,7 +237,9 @@ export const CheckoutClient: React.FC<{
           router.refresh();
           setNotice({ kind: "warning", title: "That kitchen has just closed", message: `${result.message} You haven't been charged.` });
         } else if (result.code === "BRANCH_CLOSED") {
-          setNotice({ kind: "warning", title: "We're not taking orders right now", message: result.message, actionLabel: "Try again", action: "retry" });
+          // Nothing to retry: the page switches to the closed notice, with when we're back, and the cart stays saved.
+          void refreshSiteStatus(0);
+          setNotice({ kind: "warning", title: "We're not taking orders right now", message: `${result.message} Your cart is saved and you haven't been charged.` });
         } else if (result.code === "TABLE_UNAVAILABLE" || result.code === "TABLE_REQUIRED") {
           // Someone else got there first (or none was chosen): refresh the list so they can pick another.
           setFulfillment((f) => ({ ...f, tableId: "" }));
@@ -575,6 +584,23 @@ export const CheckoutClient: React.FC<{
       {/* Payment failure alert banner per spec */}
       <PaymentFailedBanner notice={notice} onAction={handleNoticeAction} onDismiss={() => setNotice(null)} />
 
+      {closed ? (
+        <div data-testid="checkout-closed" className="mx-auto max-w-lg py-12 text-center">
+          <h1 className="font-heading font-bold text-2xl mb-2" style={{ color: "var(--brand-on-surface)" }}>
+            {statusCopy(status)?.title}
+          </h1>
+          <p className="text-sm mb-6" style={{ color: "var(--brand-secondary-text)" }}>
+            {statusCopy(status)?.detail} Your cart is saved: come back then and everything will be here.
+          </p>
+          <Link href="/" className="h-12 px-6 rounded-xl font-bold text-sm inline-flex items-center justify-center transition-opacity hover:opacity-90" style={{ background: "var(--brand-primary)", color: "var(--brand-on-primary)" }}>
+            Back to Menu
+          </Link>
+        </div>
+      ) : (
+      <>
+      {/* Not cooking right now: said once, with when we start, before they fill anything in */}
+      <SiteStatusBanner status={status} className="mb-6" />
+
       {/* Two-column layout on Desktop, stacked on Mobile */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* Left Column: Order Summary */}
@@ -628,6 +654,8 @@ export const CheckoutClient: React.FC<{
           />
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 };

@@ -102,6 +102,12 @@ model Branch {
   /// "10:00" (24-hour, Lagos time). Both empty = open all day on its open days.
   opensAt   String?
   closesAt  String?
+  /// A temporary pause set from the admin Overview. "LATER" = not cooking now but still taking orders to cook when it
+  /// ends (needs pausedUntil); "STOP" = no orders at all. Null = not paused. The pause ends by itself at pausedUntil.
+  pauseMode   String?
+  pausedUntil DateTime?
+  /// Shown to customers, e.g. "We're resting today."
+  pauseNote   String?
   createdAt DateTime         @default(now())
   updatedAt DateTime         @updatedAt
   menuItems BranchMenuItem[]

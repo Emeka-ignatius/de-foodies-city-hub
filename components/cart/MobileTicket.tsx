@@ -9,6 +9,8 @@ import { cartTotals } from "@/lib/cart-totals";
 import { cartBarHidden } from "@/lib/cart-bar";
 import { CartDelivery } from "@/components/cart/CartDelivery";
 import { PrepTimeNote } from "@/components/PrepTimeNote";
+import { useSiteStatus } from "@/lib/site-status-client";
+import { statusCopy } from "@/lib/branch-pause";
 import { TicketPeek, type PrintedLine } from "@/components/preorder/TicketPeek";
 import { useTicketDrawer } from "@/components/preorder/useTicketDrawer";
 
@@ -58,6 +60,9 @@ export function MobileTicket() {
   useEffect(() => {
     if (open && itemCount === 0) closeTicket();
   }, [open, itemCount, closeTicket]);
+
+  const siteStatus = useSiteStatus();
+  const stopped = siteStatus?.kind === "stopped";
 
   // Not on checkout or the sign-in pages: the peek strip would sit on top of their buttons.
   if (cartBarHidden(pathname) || (itemCount === 0 && !open)) return null;
@@ -178,7 +183,19 @@ export function MobileTicket() {
                 </p>
               )}
 
-              {unavailable.length > 0 ? (
+              {stopped && siteStatus ? (
+                <div className="mt-5" data-testid="cart-closed">
+                  <p role="alert" className="text-sm font-bold" style={{ color: "#9B1111" }}>
+                    {statusCopy(siteStatus)?.title}
+                  </p>
+                  <p className="mt-0.5 text-xs" style={{ color: INK_SOFT }}>
+                    {statusCopy(siteStatus)?.detail} Your cart is saved.
+                  </p>
+                  <div aria-disabled="true" className="mt-3 flex h-14 w-full items-center justify-center rounded-xl font-heading font-black text-base opacity-40" style={{ background: "#590202", color: PAPER }}>
+                    Checkout paused
+                  </div>
+                </div>
+              ) : unavailable.length > 0 ? (
                 <p role="alert" className="mt-5 text-sm font-bold" style={{ color: "#9B1111" }}>
                   Remove {unavailable.map((i) => i.title).join(", ")} to continue.
                 </p>

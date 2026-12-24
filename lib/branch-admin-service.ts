@@ -2,6 +2,7 @@ import { z } from "zod";
 import { db } from "./db";
 import { UserFacingError } from "./action-result";
 import { hoursText, openStatus, parseHm } from "./branch-hours";
+import { activePause, hoursWithPause } from "./branch-pause";
 import { AddressLookupError, geocodeAddress } from "./delivery-pricing";
 import { businessFacts } from "./seo";
 
@@ -24,7 +25,7 @@ export async function listBranchesAdmin(now = new Date()) {
     opensAt: b.opensAt ?? "",
     closesAt: b.closesAt ?? "",
     hoursText: hoursText(b),
-    status: b.isActive ? openStatus(b, now).text : "Switched off",
+    status: !b.isActive ? "Switched off" : activePause(b, now)?.mode === "STOP" ? "Stopped (pause on the Overview)" : openStatus(hoursWithPause(b, now), now).text,
     staffCount: staff.find((s) => s.branchId === b.id)?._count ?? 0,
     /** The first branch: KITCHEN_LOCATION applies to it when it has no pin */
     isMain: b.id === first?.id,

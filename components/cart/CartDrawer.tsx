@@ -10,6 +10,8 @@ import React from "react";
 import { cartTotals } from "@/lib/cart-totals";
 import { CartDelivery } from "@/components/cart/CartDelivery";
 import { PrepTimeNote } from "@/components/PrepTimeNote";
+import { useSiteStatus } from "@/lib/site-status-client";
+import { statusCopy } from "@/lib/branch-pause";
 import Image from "next/image";
 import Link from "next/link";
 import { useCart } from "@/lib/cart-store";
@@ -211,6 +213,8 @@ const CartEmpty: React.FC<{ onClose: () => void }> = ({ onClose }) => (
 // ─── Main Drawer ───────────────────────────────────────────────
 export const CartDrawer: React.FC = () => {
   const { items, isOpen, closeCart, subtotal, delivery } = useCart();
+  const siteStatus = useSiteStatus();
+  const stopped = siteStatus?.kind === "stopped";
   // Takeaway packs, as for delivery or pickup (dine-in drops them at checkout). Delivery once the address is priced.
   const { packs, vat, delivery: deliveryFee, deliveryPending, total } = cartTotals(
     items.map((i) => ({ pack: i.pack, quantity: i.quantity })),
@@ -382,6 +386,15 @@ export const CartDrawer: React.FC = () => {
                 </p>
               )}
 
+              {stopped && siteStatus && (
+                <div data-testid="cart-closed" role="alert" className="mb-3 rounded-xl p-3 text-xs" style={{ background: "rgba(248,113,113,0.1)", border: "1px solid rgba(248,113,113,0.35)", color: "var(--brand-on-surface)" }}>
+                  <p className="font-bold">{statusCopy(siteStatus)?.title}</p>
+                  <p className="mt-0.5" style={{ color: "var(--brand-secondary-text)" }}>
+                    {statusCopy(siteStatus)?.detail} Your cart is saved.
+                  </p>
+                </div>
+              )}
+
               {/* Go to Checkout CTA */}
               <Link
                 href="/checkout"
@@ -391,7 +404,7 @@ export const CartDrawer: React.FC = () => {
                   h-13 rounded-xl font-bold text-sm
                   transition-all duration-200 hover:opacity-90 active:scale-[0.98]
                   focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]
-                  ${hasUnavailable || availableItems.length === 0 ? "pointer-events-none opacity-40" : ""}
+                  ${hasUnavailable || availableItems.length === 0 || stopped ? "pointer-events-none opacity-40" : ""}
                 `}
                 style={{
                   background: "var(--brand-primary)",
@@ -404,7 +417,7 @@ export const CartDrawer: React.FC = () => {
                   gap: "0.5rem",
                   borderRadius: "0.75rem",
                 }}
-                aria-disabled={hasUnavailable || availableItems.length === 0}>
+                aria-disabled={hasUnavailable || availableItems.length === 0 || stopped}>
                 Go to Checkout
                 <svg
                   width="16"

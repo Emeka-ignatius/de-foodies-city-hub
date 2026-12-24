@@ -7,6 +7,8 @@ import { getOverviewStats, listOrdersWithIssues } from "../../lib/order-service"
 import { getAttentionCounts } from "../../lib/admin-orders-service";
 import { listPaymentsNeedingReview } from "../../lib/subscription-lifecycle";
 import { requirePageRole, ADMIN_ROLES } from "@/lib/page-guard";
+import { hoursText } from "@/lib/branch-hours";
+import { activePause } from "@/lib/branch-pause";
 
 export const dynamic = "force-dynamic";
 
@@ -139,8 +141,13 @@ export default async function AdminDashboardPage() {
           <BranchStatusController
             key={b.id}
             branchId={b.id}
-            initialIsActive={b.isActive}
             branchName={b.name}
+            hoursText={hoursText(b)}
+            isActive={b.isActive}
+            pause={(() => {
+              const p = activePause(b);
+              return p ? { mode: p.mode, until: p.until?.toISOString() ?? null, note: p.note } : null;
+            })()}
           />
         ))}
       </section>
