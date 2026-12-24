@@ -5,6 +5,8 @@ import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { getEnabledFulfillmentTypes } from "@/lib/features";
 import { hoursText, openStatus, whenText } from "@/lib/branch-hours";
+import { hoursWithPause, takesOrders } from "@/lib/branch-pause";
+import { getSiteStatus } from "@/lib/branch-pause-service";
 
 export const metadata: Metadata = {
   title: "Secure Checkout",
@@ -17,14 +19,16 @@ export default async function CheckoutPage() {
   const session = await auth();
 
   // Branches taking orders, with whether each is cooking right now (the server checks again when the order is placed).
-  const rows = await db.branch.findMany({
+  const now = new Date();
+  const all = await db.branch.findMany({
     where: { isActive: true },
     orderBy: { createdAt: "asc" },
-    select: { id: true, name: true, address: true, openDays: true, opensAt: true, closesAt: true },
+    select: { id: true, name: true, address: true, openDays: true, opensAt: true, closesAt: true, isActive: true, pauseMode: true, pausedUntil: true, pauseNote: true },
   });
-  const now = new Date();
+  // A stopped branch can't be chosen at all; one paused "for later" is listed as closed, to be cooked when it reopens.
+  const rows = all.filter((b) => takesOrders(b, now));
   const branches = rows.map((b) => {
-    const st = openStatus(b, now);
+    const st = openStatus(hoursWithPause(b, now), now);
     return {
       id: b.id,
       name: b.name,
@@ -47,6 +51,7 @@ export default async function CheckoutPage() {
     <CheckoutClient
       branches={branches}
       fulfillmentTypes={fulfillmentTypes}
+      initialStatus={await getSiteStatus(now)}
       account={account ? { name: account.name ?? "", email: account.email, phone: account.phone ?? "" } : null}
       paystackPublicKey={
         process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY ||

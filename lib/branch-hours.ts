@@ -9,6 +9,8 @@ export interface BranchHours {
   /** "10:00", 24-hour. Both empty = all day on open days. */
   opensAt: string | null;
   closesAt: string | null;
+  /** A pause: not cooking now before this moment, whatever the hours say. The normal hours apply again after it. */
+  closedUntil?: Date | null;
 }
 
 const LAGOS_OFFSET_MS = 3600_000;
@@ -51,6 +53,7 @@ function lagosDay(now: Date): { midnight: number; weekday: number; minute: numbe
 }
 
 export function isOpenAt(h: BranchHours, now: Date = new Date()): boolean {
+  if (h.closedUntil && now.getTime() < h.closedUntil.getTime()) return false;
   const { weekday, minute } = lagosDay(now);
   if (!days(h).includes(weekday)) return false;
   const w = openWindow(h);
@@ -59,17 +62,19 @@ export function isOpenAt(h: BranchHours, now: Date = new Date()): boolean {
 
 /** `now` if it's open; otherwise the next time it opens (within a week). Null when it never opens. */
 export function nextOpening(h: BranchHours, now: Date = new Date()): Date | null {
-  if (isOpenAt(h, now)) return now;
+  // Under a pause, look from when the pause ends: it may be open the moment it does, or only at the next opening time.
+  const from = h.closedUntil && h.closedUntil.getTime() > now.getTime() ? h.closedUntil : now;
+  if (isOpenAt(h, from)) return from;
   const open = days(h);
   if (open.length === 0) return null;
   const w = openWindow(h);
-  const today = lagosDay(now);
-  for (let d = 0; d <= 7; d++) {
+  const today = lagosDay(from);
+  for (let d = 0; d <= 8; d++) {
     const midnight = today.midnight + d * DAY_MS;
     const weekday = (today.weekday + d) % 7;
     if (!open.includes(weekday)) continue;
     const at = midnight + w.open * 60_000;
-    if (at > now.getTime()) return new Date(at);
+    if (at > from.getTime()) return new Date(at);
   }
   return null;
 }

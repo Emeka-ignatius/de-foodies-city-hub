@@ -12,6 +12,7 @@ import {
   reportDeliveryIssue,
 } from "../lib/order-service";
 import { staffBranchId } from "../lib/staff-branch";
+import { clearSiteStatusCache, pauseBranch, resumeBranch } from "../lib/branch-pause-service";
 
 const DELIVERY_ROLES = ["DELIVERY_AGENT", "ADMIN", "SYSTEM_ADMIN"];
 
@@ -79,5 +80,27 @@ export async function setBranchActiveAction(branchId: string, isActive: boolean)
     throw new Error("Only admins can open or close a branch");
   }
   const branch = await db.branch.update({ where: { id: branchId }, data: { isActive } });
+  clearSiteStatusCache();
   return { isActive: branch.isActive };
+}
+
+async function adminOnly() {
+  const session = await auth();
+  if (!session?.user || !["ADMIN", "SYSTEM_ADMIN"].includes(session.user.role)) throw new UserFacingError("Only admins can pause or resume a branch.");
+}
+
+/** Pause a branch: keep taking orders for later (LATER) or stop them (STOP). Ends by itself at the time given. */
+export async function pauseBranchAction(input: unknown) {
+  return guard(async () => {
+    await adminOnly();
+    await pauseBranch(input);
+  });
+}
+
+export async function resumeBranchAction(branchId: string) {
+  return guard(async () => {
+    await adminOnly();
+    if (typeof branchId !== "string" || !branchId || branchId.length > 40) throw new UserFacingError("That branch wasn't found.");
+    await resumeBranch(branchId);
+  });
 }

@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { isOrderable } from "./branch-availability";
+import { siteStatus, takesOrders, type SiteStatus } from "./branch-pause";
 import { BentoMenuItem } from "../components/bento/BentoCard";
 import { SEED_MENU } from "../constants/seed-menu";
 
@@ -15,16 +16,28 @@ export async function getDishBySlug(slug: string) {
 
 export async function getPublicMenuCatalog(branchId?: string): Promise<{
   items: BentoMenuItem[];
+  /** False only when no branch takes orders at all (all paused or switched off). Closed-by-hours still orders, for later. */
   isBranchActive: boolean;
   branchName: string;
+  /** Open, not cooking right now (orders are cooked later), or not taking orders */
+  status: SiteStatus;
 }> {
   try {
-    // Check active branch status
-    const branch = branchId
-      ? await db.branch.findUnique({ where: { id: branchId } })
-      : await db.branch.findFirst({ where: { isActive: true }, orderBy: { createdAt: "asc" } });
+    // The site's state comes from every branch together (paused, stopped, closed by hours). With none taking orders
+    // there is no branch to show, so fall back to the main one: the menu must read "closed", never "open" just
+    // because nothing was found.
+    const now = new Date();
+    let status: SiteStatus = { kind: "open" };
+    let branch;
+    if (branchId) {
+      branch = await db.branch.findUnique({ where: { id: branchId } });
+    } else {
+      const rows = await db.branch.findMany({ orderBy: { createdAt: "asc" } });
+      status = siteStatus(rows, now);
+      branch = rows.find((b) => takesOrders(b, now)) ?? rows[0] ?? null;
+    }
 
-    const isBranchActive = branch?.isActive ?? true;
+    const isBranchActive = branchId ? (branch?.isActive ?? true) : status.kind !== "stopped";
     const branchName = branch?.name ?? "De-Foodies City Hub";
     const targetBranchId = branch?.id;
 
@@ -90,7 +103,7 @@ export async function getPublicMenuCatalog(branchId?: string): Promise<{
         };
       });
 
-      return { items, isBranchActive, branchName };
+      return { items, isBranchActive, branchName, status };
     }
   } catch (error) {
     // Database unreachable during build or unseeded — gracefully fall back
@@ -104,5 +117,6 @@ export async function getPublicMenuCatalog(branchId?: string): Promise<{
     items: fallbackItems,
     isBranchActive: true,
     branchName: "De-Foodies City Hub",
+    status: { kind: "open" },
   };
 }

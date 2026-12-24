@@ -15,6 +15,7 @@ import { hit, LIMITS } from "./rate-limit";
 import { claimPromo } from "./promo-service";
 import { orderAttribution } from "./attribution";
 import { openStatus, whenText } from "./branch-hours";
+import { activePause, hoursWithPause, takesOrders } from "./branch-pause";
 
 /**
  * Extra settings for orders that do not come through the normal checkout.
@@ -114,10 +115,9 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
       where: { id: routedBranchId ?? validated.branchId },
     });
 
-    if (!branch || !branch.isActive) {
-      const activeBranch = await tx.branch.findFirst({
-        where: { isActive: true },
-      });
+    if (!branch || !takesOrders(branch, now)) {
+      const open = await tx.branch.findMany({ where: { isActive: true }, orderBy: { createdAt: "asc" } });
+      const activeBranch = open.find((b: any) => takesOrders(b, now));
       if (activeBranch) {
         branch = activeBranch;
       }
@@ -128,8 +128,12 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
       branch = await tx.branch.findFirst({ orderBy: { createdAt: "asc" } });
     }
 
-    if (!branch || (!preorder && !branch.isActive)) {
-      throw new OrderRuleError("BRANCH_CLOSED", "We're not taking orders right now. Please try again shortly.");
+    if (!branch || (!preorder && !takesOrders(branch, now))) {
+      const p = branch ? activePause(branch, now) : null;
+      throw new OrderRuleError(
+        "BRANCH_CLOSED",
+        `We're not taking orders right now.${p?.note ? ` ${p.note}` : ""}${p?.until ? ` We're back ${whenText(p.until, now)}.` : ""}`
+      );
     }
 
     const effectiveBranchId = branch.id;
@@ -138,7 +142,7 @@ export async function createOrderOrThrow(input: CreateOrderInput, opts: CreateOr
     // Otherwise a closed branch only takes the order when the customer agreed to have it cooked when it opens.
     let scheduledFor: Date | null = delivery?.scheduledFor ?? null;
     if (!preorder && !routedBranchId) {
-      const st = openStatus({ openDays: branch.openDays, opensAt: branch.opensAt, closesAt: branch.closesAt }, now);
+      const st = openStatus(hoursWithPause(branch, now), now);
       if (!st.open) {
         if (validated.when === "later" && st.next && validated.fulfillmentType !== "DINE_IN") {
           scheduledFor = st.next;

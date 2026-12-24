@@ -4,6 +4,7 @@ import { DELIVERY_FEE_NAIRA } from "./pricing";
 import { businessWhatsApp } from "./whatsapp";
 import { isSoldOut } from "./branch-availability";
 import { planDelivery, pickStop, type DeliveryPlan, type RoutableBranch } from "./branch-routing";
+import { hoursWithPause, takesOrders } from "./branch-pause";
 
 /**
  * Delivery pricing with Google (address → map point) and Chowdeck (map point → fee, and the rider booking).
@@ -264,7 +265,7 @@ async function isMainBranch(branchId: string): Promise<boolean> {
 export async function routableBranches(point: { lat: number; lng: number }, menuItemIds: string[], now = new Date()): Promise<RoutableBranch[]> {
   const ids = [...new Set(menuItemIds)];
   const [branches, items, rows] = await Promise.all([
-    db.branch.findMany({ where: { isActive: true }, orderBy: { createdAt: "asc" } }),
+    db.branch.findMany({ where: { isActive: true }, orderBy: { createdAt: "asc" } }).then((rows) => rows.filter((b) => takesOrders(b, now))),
     ids.length ? db.menuItem.findMany({ where: { id: { in: ids } }, select: { id: true, isAvailable: true } }) : Promise.resolve([]),
     ids.length ? db.branchMenuItem.findMany({ where: { menuItemId: { in: ids } }, select: { branchId: true, menuItemId: true, isAvailableAtBranch: true, soldOutUntil: true } }) : Promise.resolve([]),
   ]);
@@ -278,7 +279,7 @@ export async function routableBranches(point: { lat: number; lng: number }, menu
       return {
         id: b.id,
         name: b.name,
-        hours: { openDays: b.openDays, opensAt: b.opensAt, closesAt: b.closesAt },
+        hours: hoursWithPause(b, now),
         km: from ? roadKm(from, point) : null,
         canCookLater: onMenu,
         canCookNow: onMenu && !mine.some((r) => isSoldOut(r.soldOutUntil, now)),
