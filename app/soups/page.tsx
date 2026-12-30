@@ -1,19 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { headers } from "next/headers";
-import { SoupRequest } from "@/components/preorder/SoupRequest";
+import { MadeToOrderRequest } from "@/components/preorder/MadeToOrderRequest";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { CrossLinks, FaqList, LandingHero, PrimaryCta, SecondaryCta, SectionHeading, StandaloneHeader, Steps } from "@/components/leads/LandingParts";
-import { breadcrumbJsonLd, businessFacts, faqJsonLd, jsonLd, serviceAreaPhrase, serviceJsonLd, SOUP_STEPS, soupFaqs, SOUPS } from "@/lib/seo";
+import { breadcrumbJsonLd, businessFacts, faqJsonLd, jsonLd, serviceAreaPhrase, serviceJsonLd, DISH_GROUPS, MADE_TO_ORDER, MADE_TO_ORDER_STEPS, madeToOrderFaqs } from "@/lib/seo";
 import { waLink } from "@/lib/whatsapp";
 
 export const metadata: Metadata = {
-  title: { absolute: "Egusi, Ogbono, Afang & Oha Soup Delivery in Lagos | De-Foodies City Hub" },
+  title: { absolute: "Egusi & Ogbono Soup, Stew and Chicken, Made to Order in Lagos | De-Foodies City Hub" },
   description:
-    "Nigerian soups cooked fresh to order in Lagos: egusi, ogbono, afang, oha and vegetable soup. See a costed market list before you pay, then we cook at your home or deliver.",
+    "Nigerian soups, stews and chicken cooked fresh to order in Lagos: egusi, ogbono, afang, oha, tomato stew, ofada stew and stew and chicken. See a costed market list before you pay, then we cook at your home or deliver.",
   alternates: { canonical: "/soups" },
   openGraph: {
-    title: "Egusi, Ogbono, Afang & Oha soup in Lagos, cooked to order",
+    title: "Soups, stews and chicken in Lagos, cooked to order",
     description: "See a costed market list before you pay. We cook at your home, or at ours and deliver.",
     url: "/soups",
   },
@@ -25,7 +25,7 @@ export const dynamic = "force-dynamic";
 const TWO_WAYS = [
   {
     title: "We cook at your home",
-    text: "We come to your kitchen with the fresh ingredients and cook your soup there. Good for big pots, family gatherings and anyone who likes to watch it done right.",
+    text: "We come to your kitchen with the fresh ingredients and cook it there. Good for big pots, family gatherings and anyone who likes to watch it done right.",
   },
   {
     title: "We cook at ours and deliver",
@@ -33,29 +33,30 @@ const TWO_WAYS = [
   },
 ];
 
-export default async function SoupsPage({ searchParams }: { searchParams: Promise<{ soup?: string }> }) {
+export default async function SoupsPage({ searchParams }: { searchParams: Promise<{ soup?: string; dish?: string }> }) {
   const bare = (await headers()).get("x-coming-soon") === "1";
-  const { soup } = await searchParams;
-  const initialSoup = SOUPS.find((s) => s.slug === soup)?.name.replace(/ Soup$/, "") ?? "";
+  const { soup, dish } = await searchParams;
+  // /soups?soup=egusi (links already shared) and /soups?dish=tomato-stew both choose the dish for them.
+  const initialDish = MADE_TO_ORDER.find((d) => d.slug === (soup ?? dish))?.name ?? "";
 
   const f = businessFacts();
-  const faqs = soupFaqs(f);
+  const faqs = madeToOrderFaqs(f);
   const where = serviceAreaPhrase(f);
-  const waHref = f.whatsappUrl ? waLink(f.phone, "Hi De-Foodies! 👋 I'd like to ask about a made-to-order soup.") : "";
+  const waHref = f.whatsappUrl ? waLink(f.phone, "Hi De-Foodies! 👋 I'd like to ask about something made to order.") : "";
 
   const schema = [
     serviceJsonLd(
       {
         path: "/soups",
-        name: "Made-to-order Nigerian soups",
-        serviceType: "Nigerian soup cooking and delivery",
-        description: `Egusi, ogbono, afang, oha and vegetable soup cooked fresh to order in ${f.city}, at the customer's home or at our kitchen with delivery. Priced from a costed market list (ingredients plus service charge).`,
-        offers: SOUPS.map((s) => s.name),
+        name: "Made-to-order Nigerian soups, stews and chicken",
+        serviceType: "Nigerian soup, stew and chicken cooking and delivery",
+        description: `Egusi, ogbono, afang, oha and vegetable soup, tomato and ofada stew, and stew and chicken cooked fresh to order in ${f.city}, at the customer's home or at our kitchen with delivery. Priced from a costed market list (ingredients plus service charge).`,
+        offers: MADE_TO_ORDER.map((d) => d.name),
       },
       f
     ),
     faqJsonLd(faqs),
-    breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Soups", path: "/soups" }], f),
+    breadcrumbJsonLd([{ name: "Home", path: "/" }, { name: "Made to order", path: "/soups" }], f),
   ];
 
   return (
@@ -64,15 +65,15 @@ export default async function SoupsPage({ searchParams }: { searchParams: Promis
       {bare && <StandaloneHeader />}
 
       <LandingHero
-        eyebrow={`Made-to-order soups · ${f.city}`}
+        eyebrow={`Made to order · ${f.city}`}
         title={
           <>
-            Egusi, Ogbono, Afang &amp; Oha soup in {f.city},{" "}
+            Soups, stews &amp; chicken in {f.city},{" "}
             <span style={{ color: "var(--brand-primary)" }}>cooked fresh to order.</span>
           </>
         }
-        intro={`De-Foodies cooks Nigerian soups to order in ${where}. Tell us the soup and how many people it's for, and we send you a costed market list. You pay only once you've agreed to it, then we buy everything fresh and cook it at your home or at our kitchen and deliver.`}>
-        <PrimaryCta href="#request">Request a soup</PrimaryCta>
+        intro={`De-Foodies cooks Nigerian soups, stews and chicken to order in ${where}. Tell us what you'd like and how many people it's for, and we send you a costed market list. You pay only once you've agreed to it, then we buy everything fresh and cook it at your home or at our kitchen and deliver.`}>
+        <PrimaryCta href="#request">Request a dish</PrimaryCta>
         {waHref && (
           <SecondaryCta href={waHref} external>
             Ask on WhatsApp
@@ -81,25 +82,31 @@ export default async function SoupsPage({ searchParams }: { searchParams: Promis
       </LandingHero>
 
       <main className="max-w-6xl mx-auto px-4 sm:px-6 py-14 space-y-16" style={{ color: "var(--brand-on-surface)" }}>
-        <section aria-labelledby="soups-list">
-          <SectionHeading id="soups-list" title="Soups we cook" sub={`Don't see yours? Choose "Another soup" in the form and tell us which one.`} />
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {SOUPS.map((s) => (
-              <li key={s.slug} id={s.slug} className="scroll-mt-20 flex flex-col rounded-2xl p-5" style={{ background: "var(--brand-surface)", border: "1px solid var(--brand-outline-variant)" }}>
-                <h3 className="font-heading font-black text-xl">{s.name}</h3>
-                <p className="mt-2 flex-1 text-sm sm:text-base leading-relaxed" style={{ color: "var(--brand-secondary-text)" }}>
-                  {s.blurb}
-                </p>
-                <Link href={`/soups?soup=${s.slug}#request`} className="mt-4 text-sm font-bold underline underline-offset-4" style={{ color: "var(--brand-primary)" }}>
-                  Request {s.name.replace(/ Soup$/, "")}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
+        {DISH_GROUPS.map((g) => (
+          <section key={g.id} aria-labelledby={`${g.id}-list`}>
+            <SectionHeading
+              id={`${g.id}-list`}
+              title={g.title === "Chicken" ? "Chicken we cook" : `${g.title} we cook`}
+              sub={g.id === "soup" ? `${g.sub} Don't see yours? Choose "Something else" in the form and tell us which one.` : g.sub}
+            />
+            <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {MADE_TO_ORDER.filter((d) => d.group === g.id).map((d) => (
+                <li key={d.slug} id={d.slug} className="scroll-mt-20 flex flex-col rounded-2xl p-5" style={{ background: "var(--brand-surface)", border: "1px solid var(--brand-outline-variant)" }}>
+                  <h3 className="font-heading font-black text-xl">{d.name}</h3>
+                  <p className="mt-2 flex-1 text-sm sm:text-base leading-relaxed" style={{ color: "var(--brand-secondary-text)" }}>
+                    {d.blurb}
+                  </p>
+                  <Link href={`/soups?soup=${d.slug}#request`} className="mt-4 text-sm font-bold underline underline-offset-4" style={{ color: "var(--brand-primary)" }}>
+                    Request {d.name.replace(/ Soup$/, "")}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
 
         <section aria-labelledby="two-ways">
-          <SectionHeading id="two-ways" title="Two ways to get your soup" />
+          <SectionHeading id="two-ways" title="Two ways to get it" />
           <div className="grid gap-4 sm:grid-cols-2">
             {TWO_WAYS.map((w) => (
               <div key={w.title} className="rounded-2xl p-6" style={{ background: "var(--brand-surface-high)" }}>
@@ -118,15 +125,15 @@ export default async function SoupsPage({ searchParams }: { searchParams: Promis
             title="How it works"
             sub="Pricing is simple: the cost of the ingredients plus our service charge, shown on your market list before you pay. Transport or delivery is added where it applies."
           />
-          <Steps steps={SOUP_STEPS} />
+          <Steps steps={MADE_TO_ORDER_STEPS} />
         </section>
 
         <div className="max-w-3xl">
-          <SoupRequest id="request" areas={f.areas} businessWhatsApp={f.phone.replace(/\D/g, "")} variant="form" initialSoup={initialSoup} key={initialSoup} />
+          <MadeToOrderRequest id="request" areas={f.areas} businessWhatsApp={f.phone.replace(/\D/g, "")} variant="form" initialDish={initialDish} key={initialDish} />
         </div>
 
         <section aria-labelledby="soup-faq" className="max-w-3xl">
-          <SectionHeading id="soup-faq" title="Soup questions, answered" />
+          <SectionHeading id="soup-faq" title="Made-to-order questions, answered" />
           <FaqList faqs={faqs} />
         </section>
 

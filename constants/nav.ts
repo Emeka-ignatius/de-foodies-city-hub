@@ -10,7 +10,7 @@ export type NavLink = {
 
 export const MAIN_NAV_TABS: NavLink[] = [
   { label: "Menu", href: "/", matchExact: true },
-  { label: "Soups", href: "/soups", matchExact: false },
+  { label: "Made to order", href: "/soups", matchExact: false },
   { label: "Catering", href: "/catering", matchExact: false },
   { label: "Meal-Prep", href: "/subscriptions", matchExact: false },
   { 

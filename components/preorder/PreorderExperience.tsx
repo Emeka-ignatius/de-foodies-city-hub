@@ -13,7 +13,7 @@ import type { PreorderDish } from "@/lib/preorder-service";
 import { DishCard, type PickedMod } from "./DishCard";
 import { TicketPeek, type PrintedLine } from "./TicketPeek";
 import { CategoryBar, categoryId } from "./CategoryBar";
-import { SoupRequest } from "./SoupRequest";
+import { MadeToOrderRequest } from "./MadeToOrderRequest";
 import { AddressSearch, type LocatedAddress } from "@/components/delivery/AddressSearch";
 import { useTicketDrawer } from "./useTicketDrawer";
 import { packCharge } from "@/constants/pricing";
@@ -451,8 +451,8 @@ export function PreorderExperience(props: Props) {
       map.set(d.category, [...(map.get(d.category) ?? []), d]);
     return [...map.entries()];
   }, [menu]);
-  // The category buttons end with soups, which are requested rather than added to the ticket.
-  const categories = useMemo(() => [...groups.map(([c]) => c), "Soups"], [groups]);
+  // The category buttons end with the made-to-order dishes (soups, stews, chicken), which are requested rather than added to the ticket.
+  const categories = useMemo(() => [...groups.map(([c]) => c), "Made to order"], [groups]);
   const inTicketFor = (id: string) =>
     lines.filter((l) => l.dishId === id).reduce((n, l) => n + l.qty, 0);
 
@@ -618,7 +618,7 @@ export function PreorderExperience(props: Props) {
             ))
           )}
 
-          <SoupRequest id={categoryId("Soups")} areas={areas} businessWhatsApp={businessWhatsApp} />
+          <MadeToOrderRequest id={categoryId("Made to order")} areas={areas} businessWhatsApp={businessWhatsApp} />
 
           <EventBox />
         </div>

@@ -36,18 +36,18 @@ export const EventLeadSchema = z.object({
   note: z.string().trim().max(500).optional(),
 });
 
-/** A made-to-order soup. Priced later from a market list, so there is no amount here. */
-export const SoupRequestSchema = z.object({
+/** A made-to-order dish (soup, stew, chicken…). Priced later from a market list, so there is no amount here. */
+export const MadeToOrderRequestSchema = z.object({
   name,
   whatsapp,
-  soup: z.string().trim().min(2, "Tell us which soup you want").max(60),
+  dish: z.string().trim().min(2, "Tell us which dish you want").max(60),
   where: z.enum(["home", "delivery"], { message: "Tell us where you'd like it cooked" }),
   people: z.string().trim().max(40).optional(),
   area: z.string().trim().max(80).optional(),
   note: z.string().trim().max(300).optional(),
 });
 
-export type SoupRequestInput = z.infer<typeof SoupRequestSchema>;
+export type MadeToOrderRequestInput = z.infer<typeof MadeToOrderRequestSchema>;
 export type LeadInput = z.infer<typeof LeadInputSchema>;
 export type PreorderInput = z.infer<typeof PreorderInputSchema>;
 export type EventLeadInput = z.infer<typeof EventLeadSchema>;

@@ -6,7 +6,7 @@ import Image from "next/image";
 const WHATSAPP = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? "").replace(/\D/g, "");
 const FOOTER_LINKS = [
   { label: "Menu", href: "/" },
-  { label: "Soups", href: "/soups" },
+  { label: "Made to order", href: "/soups" },
   { label: "Catering", href: "/catering" },
   { label: "FAQ", href: "/faq" },
   { label: "Meal Plans", href: "/subscriptions" },

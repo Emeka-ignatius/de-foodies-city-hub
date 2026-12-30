@@ -3,9 +3,9 @@
 import { guard, UserFacingError } from "../lib/action-result";
 import { isComingSoonOn } from "../lib/coming-soon";
 import { verifyPaystackPaymentAction } from "./orders";
-import { assignFoundingNumber, createPreorder, getPreorderReceipt, saveEventLead, saveLead, saveSoupRequest } from "../lib/preorder-service";
+import { assignFoundingNumber, createPreorder, getPreorderReceipt, saveEventLead, saveLead, saveMadeToOrderRequest } from "../lib/preorder-service";
 import { clientIp, hit, LIMITS } from "../lib/rate-limit";
-import type { EventLeadInput, LeadInput, PreorderInput, SoupRequestInput } from "../lib/schemas/preorder";
+import type { EventLeadInput, LeadInput, MadeToOrderRequestInput, PreorderInput } from "../lib/schemas/preorder";
 
 /**
  * Public actions behind the coming-soon page. The pre-order ones only work while the site is in coming-soon mode: once
@@ -59,17 +59,17 @@ export async function confirmPreorderPaymentAction(reference: string): Promise<C
 }
 
 /**
- * Made-to-order soup request (coming-soon page and /soups). Not a pre-order: nothing is paid here, so it keeps
- * working after launch.
+ * Made-to-order request for a soup, stew or chicken dish (coming-soon page and /soups). Not a pre-order: nothing is
+ * paid here, so it keeps working after launch.
  */
-export async function saveSoupRequestAction(input: SoupRequestInput) {
+export async function saveMadeToOrderRequestAction(input: MadeToOrderRequestInput) {
   return guard(async () => {
     await throttle();
-    await saveSoupRequest(input);
+    await saveMadeToOrderRequest(input);
   });
 }
 
-/** Catering request (coming-soon page and /catering). Like soups, a lead rather than a pre-order, so never closed. */
+/** Catering request (coming-soon page and /catering). Like made-to-order dishes, a lead rather than a pre-order, so never closed. */
 export async function saveEventLeadAction(input: EventLeadInput) {
   return guard(async () => {
     await throttle();

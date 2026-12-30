@@ -13,11 +13,11 @@ vi.mock("../../lib/db", () => ({ db: mockDb }));
 vi.mock("../../lib/create-order", () => ({ createOrderOrThrow: mockCreate }));
 vi.mock("../../lib/order-service", () => ({ announceOrder: mockAnnounce }));
 
-import { normalizePhone, waLink, customerOrderMessage, chaseUnpaidMessage, shareMessage, soupRequestMessage } from "../../lib/whatsapp";
+import { normalizePhone, waLink, customerOrderMessage, chaseUnpaidMessage, shareMessage, madeToOrderMessage } from "../../lib/whatsapp";
 import { getPreorderConfig } from "../../lib/preorder-config";
 import { UserFacingError } from "../../lib/action-result";
 import { OrderRuleError } from "../../lib/order-errors";
-import { assignFoundingNumber, createPreorder, releasePreorders, saveLead, receiptEmail, saveSoupRequest } from "../../lib/preorder-service";
+import { assignFoundingNumber, createPreorder, releasePreorders, saveLead, receiptEmail, saveMadeToOrderRequest } from "../../lib/preorder-service";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -181,25 +181,32 @@ describe("opening day", () => {
   });
 });
 
-describe("made-to-order soup requests", () => {
-  const request = { name: "Ada Obi", whatsapp: "0803 123 4567", soup: "Egusi", where: "home" as const, people: "6", area: "Ikeja" };
+describe("made-to-order requests (soups, stews, chicken)", () => {
+  const request = { name: "Ada Obi", whatsapp: "0803 123 4567", dish: "Egusi Soup", where: "home" as const, people: "6", area: "Ikeja" };
 
   it("saves one request per number, with everything needed to price it, and marks it unanswered", async () => {
-    await saveSoupRequest(request);
+    await saveMadeToOrderRequest(request);
     const arg = mockDb.lead.upsert.mock.calls[0][0];
     expect(arg.where).toEqual({ source_whatsapp: { source: "soup", whatsapp: "2348031234567" } });
-    expect(arg.create.note).toBe("Egusi soup · cook at their home · for 6 people");
+    expect(arg.create.note).toBe("Egusi Soup · cook at their home · for 6 people");
     expect(arg.create.area).toBe("Ikeja");
     expect(arg.update.contactedAt).toBeNull();
   });
+  it("takes a stew or chicken request the same way, and keeps an amount like litres as typed", async () => {
+    await saveMadeToOrderRequest({ ...request, dish: "Stew & Chicken", people: "5 litres" });
+    const arg = mockDb.lead.upsert.mock.calls[0][0];
+    expect(arg.where).toEqual({ source_whatsapp: { source: "soup", whatsapp: "2348031234567" } }); // same lead list as before
+    expect(arg.create.note).toBe("Stew & Chicken · cook at their home · for 5 litres");
+  });
   it("asks for the missing detail instead of saving half a request", async () => {
-    await expect(saveSoupRequest({ ...request, soup: "" })).rejects.toThrow("which soup");
-    await expect(saveSoupRequest({ ...request, whatsapp: "1234567" })).rejects.toThrow("WhatsApp number");
+    await expect(saveMadeToOrderRequest({ ...request, dish: "" })).rejects.toThrow("which dish");
+    await expect(saveMadeToOrderRequest({ ...request, whatsapp: "1234567" })).rejects.toThrow("WhatsApp number");
     expect(mockDb.lead.upsert).not.toHaveBeenCalled();
   });
   it("writes the WhatsApp message the customer sends us", () => {
-    const m = soupRequestMessage({ name: "Ada", soup: "Oha", where: "delivery" });
-    expect(m).toContain("Oha soup");
+    const m = madeToOrderMessage({ name: "Ada", dish: "Tomato Stew", where: "delivery", people: "8" });
+    expect(m).toContain("I'd like Tomato Stew, made to order");
+    expect(m).toContain("For: 8 people");
     expect(m).toContain("cook at yours and deliver");
     expect(m).toContain("market list");
   });

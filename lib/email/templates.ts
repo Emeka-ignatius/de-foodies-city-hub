@@ -257,7 +257,7 @@ const footerText = (site: Site) =>
 export function welcomeEmail(site: Site, user: { name: string | null }): Rendered {
   const name = firstName(user.name);
   const perks = [
-    ["Order in minutes", "Rice, swallow, soups and proteins, cooked fresh when you order."],
+    ["Order in minutes", "Rice, swallow, soups, stews and proteins, cooked fresh when you order."],
     ["Pay securely", "Card, bank transfer or USSD with Paystack. We never see your card."],
     ["Track it live", "Follow your order from our kitchen to your door."],
   ];
@@ -276,7 +276,7 @@ export function welcomeEmail(site: Site, user: { name: string | null }): Rendere
       lead: "Home-style Nigerian food from our kitchen in Lagos, delivered fresh to your door. We're glad you're here.",
     })}
     ${section(box(`<p style="margin:0 0 6px;font-family:${HEAD};font-size:20px;font-weight:700;color:${C.text}">What you can do</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${list}</table>`))}
-    ${section(`${button(site.url, "See today's menu")}${gap(10)}${button(`${site.url}/soups`, "Order a pot of soup", false)}`)}
+    ${section(`${button(site.url, "See today's menu")}${gap(10)}${button(`${site.url}/soups`, "Order soup, stew or chicken", false)}`)}
     ${section(gap(4))}`,
   });
   return {
