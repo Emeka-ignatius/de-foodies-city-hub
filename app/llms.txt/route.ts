@@ -1,6 +1,6 @@
 import { getPublicMenuCatalog, slugOf } from "@/lib/menu-service";
 import { isComingSoonOn } from "@/lib/coming-soon";
-import { BRAND, businessFacts, cateringFaqs, faqs, serviceAreaPhrase, SOUP_STEPS, soupFaqs, SOUPS } from "@/lib/seo";
+import { BRAND, businessFacts, cateringFaqs, faqs, serviceAreaPhrase, MADE_TO_ORDER, MADE_TO_ORDER_STEPS, madeToOrderFaqs } from "@/lib/seo";
 import { naira } from "@/lib/whatsapp";
 
 /**
@@ -28,7 +28,7 @@ export async function GET() {
     "",
     "## Key facts",
     `- Website: ${f.url}`,
-    `- Cuisine: Nigerian (jollof rice, fried rice, coconut rice, stir-fry spaghetti, chicken, turkey, plantain, made-to-order soups)`,
+    `- Cuisine: Nigerian (jollof rice, fried rice, coconut rice, stir-fry spaghetti, chicken, turkey, plantain, made-to-order soups, stews and chicken)`,
     `- Service area: ${serviceAreaPhrase(f)}`,
     `- Ordering: online at ${f.url}; delivery only for now`,
     `- Payment: online via Paystack, prices in Nigerian naira (NGN)`,
@@ -40,23 +40,23 @@ export async function GET() {
     "## Menu and prices",
     ...[...sections.entries()].flatMap(([name, lines]) => ["", `### ${name}`, ...lines]),
     "",
-    "## Made-to-order soups",
+    "## Made-to-order soups, stews and chicken",
     `Details and request form: ${f.url}/soups`,
-    ...SOUPS.map((s) => `- ${s.name}: ${s.blurb}`),
+    ...MADE_TO_ORDER.map((s) => `- ${s.name}: ${s.blurb}`),
     "",
     "How it works:",
-    ...SOUP_STEPS.map((s, i) => `${i + 1}. ${s}`),
+    ...MADE_TO_ORDER_STEPS.map((s, i) => `${i + 1}. ${s}`),
     "",
     "## Event catering",
     `Details and quote form: ${f.url}/catering`,
-    "Weddings, birthdays, office lunches, corporate events, wakes and memorials, family gatherings. Menus built from the dishes above plus soups; quotes sent on WhatsApp.",
+    "Weddings, birthdays, office lunches, corporate events, wakes and memorials, family gatherings. Menus built from the dishes above plus soups and stews; quotes sent on WhatsApp.",
     "",
     "## Frequently asked questions",
-    ...[...faqs(f), ...soupFaqs(f), ...cateringFaqs(f)].flatMap(({ q, a }) => ["", `### ${q}`, a]),
+    ...[...faqs(f), ...madeToOrderFaqs(f), ...cateringFaqs(f)].flatMap(({ q, a }) => ["", `### ${q}`, a]),
     "",
     "## Pages",
     `- [Menu and ordering](${f.url}/): full menu with prices`,
-    `- [Soups](${f.url}/soups): egusi, ogbono, afang, oha and vegetable soup cooked to order`,
+    `- [Made to order](${f.url}/soups): egusi, ogbono, afang, oha and vegetable soup, tomato and ofada stew, stew and chicken, cooked to order`,
     `- [Catering](${f.url}/catering): event catering quotes`,
     ...(comingSoon ? [] : [`- [FAQ](${f.url}/faq): delivery, payment, soups, catering`, `- [Meal plans](${f.url}/subscriptions): weekly Nigerian meal prep`]),
     "",

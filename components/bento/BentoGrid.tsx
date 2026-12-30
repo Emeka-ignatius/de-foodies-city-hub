@@ -284,7 +284,7 @@ export const BentoGrid: React.FC<BentoGridProps> = ({
                 <p
                   className="text-xs sm:text-sm mb-4 max-w-sm leading-relaxed"
                   style={{ color: "rgba(255,255,255,0.8)" }}>
-                  Trays of rice, proteins and made-to-order soups for your next gathering.
+                  Trays of rice, proteins and made-to-order soups and stews for your next gathering.
                 </p>
                 <Link
                   href="/catering"

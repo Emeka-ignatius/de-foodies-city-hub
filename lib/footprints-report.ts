@@ -58,7 +58,7 @@ export function pageName(path: string | null, dishBySlug: Map<string, string>): 
   const named: Record<string, string> = {
     "/checkout": "Checkout",
     "/orders": "Order tracking",
-    "/soups": "Soups",
+    "/soups": "Made to order",
     "/catering": "Catering",
     "/subscriptions": "Meal-prep",
     "/refer": "Refer a friend",

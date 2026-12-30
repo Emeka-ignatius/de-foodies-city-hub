@@ -8,7 +8,7 @@ import { OrderRuleError } from "./order-errors";
 import { UserFacingError } from "./action-result";
 import { announceOrder } from "./order-service";
 import { getPreorderConfig } from "./preorder-config";
-import { LeadInputSchema, PreorderInputSchema, EventLeadSchema, SoupRequestSchema, type LeadInput, type PreorderInput, type EventLeadInput, type SoupRequestInput } from "./schemas/preorder";
+import { LeadInputSchema, PreorderInputSchema, EventLeadSchema, MadeToOrderRequestSchema, type LeadInput, type PreorderInput, type EventLeadInput, type MadeToOrderRequestInput } from "./schemas/preorder";
 
 // ───────────────────────────── the menu shown on the coming-soon page ─────────────────────────────
 
@@ -170,19 +170,22 @@ export async function saveEventLead(input: EventLeadInput) {
   });
 }
 
-/** One soup request per number: a newer one replaces it and shows as not yet answered. */
-export async function saveSoupRequest(input: SoupRequestInput) {
-  let data: SoupRequestInput;
+/**
+ * One made-to-order request (soup, stew, chicken…) per number: a newer one replaces it and shows as not yet answered.
+ * Stored with source "soup" because that is what the first version of this form was called: existing rows keep working.
+ */
+export async function saveMadeToOrderRequest(input: MadeToOrderRequestInput) {
+  let data: MadeToOrderRequestInput;
   try {
-    data = SoupRequestSchema.parse(input);
+    data = MadeToOrderRequestSchema.parse(input);
   } catch (err) {
     firstIssue(err);
   }
   const whatsapp = normalizePhone(data.whatsapp) ?? badPhone();
   const note = [
-    `${data.soup} soup`,
+    data.dish,
     data.where === "home" ? "cook at their home" : "cook at ours and deliver",
-    data.people ? `for ${data.people} people` : null,
+    data.people ? `for ${/^\d+$/.test(data.people) ? `${data.people} people` : data.people}` : null,
     data.note || null,
   ]
     .filter(Boolean)

@@ -102,22 +102,22 @@ export function eventFollowUpMessage(o: { name: string; note?: string | null }):
   ].join("\n");
 }
 
-export interface SoupMessageInput {
+export interface MadeToOrderMessageInput {
   name: string;
-  soup: string;
+  dish: string;
   where: "home" | "delivery";
   people?: string;
   area?: string;
   note?: string;
 }
 
-/** Customer → us: a made-to-order soup request. */
-export function soupRequestMessage(o: SoupMessageInput): string {
+/** Customer → us: a made-to-order request (soup, stew, chicken…). */
+export function madeToOrderMessage(o: MadeToOrderMessageInput): string {
   return [
-    `Hi De-Foodies! 👋 I'd like ${o.soup} soup, made to order.`,
+    `Hi De-Foodies! 👋 I'd like ${o.dish}, made to order.`,
     [
       o.where === "home" ? "Please come and cook at my home." : "Please cook at yours and deliver to me.",
-      o.people ? `For: ${o.people} people` : null,
+      o.people ? `For: ${/^\d+$/.test(o.people) ? `${o.people} people` : o.people}` : null,
       o.area ? `Area: ${o.area}` : null,
       o.note ? `How I like it: ${o.note}` : null,
       `Name: ${o.name}`,
@@ -169,12 +169,12 @@ export function reviewRequestMessage(o: { name: string; reviewUrl?: string | nul
   ].join("\n\n");
 }
 
-/** Admin → someone who asked for a soup. */
-export function soupFollowUpMessage(o: { name: string; note?: string | null }): string {
+/** Admin → someone who asked for a made-to-order dish. */
+export function requestFollowUpMessage(o: { name: string; note?: string | null }): string {
   const first = o.name.trim().split(/\s+/)[0] || "there";
   return [
     `Hi ${first}! This is De-Foodies City Hub. 👋`,
-    o.note ? `We got your soup request: ${o.note.slice(0, 160)}.` : "We got your soup request.",
+    o.note ? `We got your request: ${o.note.slice(0, 160)}.` : "We got your request.",
     "We're putting together your market list. When would you like it cooked?",
   ].join("\n");
 }

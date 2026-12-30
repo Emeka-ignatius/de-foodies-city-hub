@@ -2,7 +2,7 @@
 
 import React, { useState, useTransition } from "react";
 import { markLeadContactedAction, releasePreordersAction } from "@/actions/preorder-admin";
-import { chaseUnpaidMessage, confirmPaidMessage, eventFollowUpMessage, naira, soupFollowUpMessage, waLink } from "@/lib/whatsapp";
+import { chaseUnpaidMessage, confirmPaidMessage, eventFollowUpMessage, naira, requestFollowUpMessage, waLink } from "@/lib/whatsapp";
 
 interface Paid {
   id: string;
@@ -183,7 +183,7 @@ export function PreordersAdmin({ paid, unpaid, events, soups, openingNote }: { p
 
       <section className={card} aria-labelledby="soup-h">
         <h2 id="soup-h" className="text-lg font-black text-white">
-          Soup requests
+          Made-to-order requests (soups, stews, chicken)
         </h2>
         <p className="mt-1 text-sm text-neutral-400">Send each person their costed market list on WhatsApp.</p>
         {soups.length === 0 ? (
@@ -203,7 +203,7 @@ export function PreordersAdmin({ paid, unpaid, events, soups, openingNote }: { p
                     {l.contactedAt ? ` · messaged ${when(l.contactedAt)}` : ""}
                   </p>
                 </div>
-                <a className={wa} target="_blank" rel="noopener noreferrer" href={waLink(l.whatsapp, soupFollowUpMessage({ name: l.name, note: l.note }))} onClick={() => !l.contactedAt && contacted(l.id)}>
+                <a className={wa} target="_blank" rel="noopener noreferrer" href={waLink(l.whatsapp, requestFollowUpMessage({ name: l.name, note: l.note }))} onClick={() => !l.contactedAt && contacted(l.id)}>
                   WhatsApp
                 </a>
               </li>

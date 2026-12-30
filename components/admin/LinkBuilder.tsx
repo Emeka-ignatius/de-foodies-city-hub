@@ -18,7 +18,7 @@ const PLACES = [
 ];
 const PAGES = [
   { label: "Menu (home page)", path: "/" },
-  { label: "Soups", path: "/soups" },
+  { label: "Made to order (soups, stews, chicken)", path: "/soups" },
   { label: "Catering", path: "/catering" },
 ];
 const field = "mt-1 block h-10 w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 text-sm text-white focus:border-[#F29F05] focus:outline-none";

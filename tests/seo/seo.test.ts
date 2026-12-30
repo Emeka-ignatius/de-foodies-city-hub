@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { breadcrumbJsonLd, businessFacts, cateringFaqs, faqs, jsonLd, restaurantJsonLd, serviceAreaPhrase, serviceJsonLd, SOUPS, soupFaqs } from "../../lib/seo";
+import { breadcrumbJsonLd, businessFacts, cateringFaqs, faqs, jsonLd, restaurantJsonLd, serviceAreaPhrase, serviceJsonLd, MADE_TO_ORDER, madeToOrderFaqs } from "../../lib/seo";
 import { isStandalonePage, shouldShowComingSoon } from "../../lib/coming-soon";
 
 const env = (extra: Record<string, string> = {}) => ({ NEXT_PUBLIC_APP_URL: "https://example.ng", ...extra }) as unknown as NodeJS.ProcessEnv;
@@ -55,9 +55,9 @@ describe("seo", () => {
     expect(cateringFaqs(f)[0].a).not.toContain("₦");
   });
 
-  it("lists every soup we take requests for in the soup FAQ", () => {
-    const which = soupFaqs(businessFacts(env())).find((q) => q.q === "Which soups can I order?")!;
-    for (const s of SOUPS) expect(which.a).toContain(s.name.replace(" Soup", ""));
+  it("lists every soup, stew and chicken dish we take requests for in the made-to-order FAQ", () => {
+    const which = madeToOrderFaqs(businessFacts(env())).find((q) => q.q === "What can I order made to order?")!;
+    for (const d of MADE_TO_ORDER) expect(which.a).toContain(d.name);
   });
 
   it("builds service and breadcrumb schema with absolute URLs", () => {

@@ -10,9 +10,9 @@ import type { BentoMenuItem } from "@/components/bento/BentoCard";
 import { appUrl } from "./mail";
 import { businessWhatsApp } from "./whatsapp";
 import { getPreorderConfig } from "./preorder-config";
-import { SOUPS } from "../constants/lead-content";
+import { MADE_TO_ORDER } from "../constants/lead-content";
 
-export { SOUPS, SOUP_STEPS, EVENT_TYPES } from "../constants/lead-content";
+export { SOUPS, MADE_TO_ORDER, DISH_GROUPS, MADE_TO_ORDER_STEPS, EVENT_TYPES } from "../constants/lead-content";
 
 export const BRAND = {
   name: "De-Foodies City Hub",
@@ -105,8 +105,8 @@ export function faqs(f: BusinessFacts = businessFacts()): Faq[] {
       a: `From De-Foodies City Hub. We cook stir-fry spaghetti fresh after you order, on its own, with chicken or turkey, or as the Spaghetti Combo with protein, egg and plantain, and deliver it across ${where}. Prices are shown in naira on the menu.`,
     },
     {
-      q: "Can I order Nigerian soups like egusi or ogbono?",
-      a: "Yes, made to order. Request Egusi, Ogbono, Afang, Oha, Vegetable or another soup on our soups page. We send you a costed market list on WhatsApp, you pay for it, and we buy the ingredients fresh and cook the soup at your home or at our kitchen and deliver it.",
+      q: "Can I order Nigerian soups like egusi or ogbono, or stew and chicken?",
+      a: "Yes, made to order. Request Egusi, Ogbono, Afang, Oha or Vegetable soup, Tomato or Ofada stew, stew and chicken, or another dish on our made-to-order page. We send you a costed market list on WhatsApp, you pay for it, and we buy the ingredients fresh and cook it at your home or at our kitchen and deliver it.",
     },
     {
       q: "How do I pay?",
@@ -138,29 +138,30 @@ export function faqs(f: BusinessFacts = businessFacts()): Faq[] {
   return list;
 }
 
-// ───────────────────────────── /soups and /catering content ─────────────────────────────
+// ───────────────────────────── /soups (made to order) and /catering content ─────────────────────────────
 
-export function soupFaqs(f: BusinessFacts = businessFacts()): Faq[] {
+/** The made-to-order page (still at /soups, so existing links and search listings keep working): soups, stews and chicken. */
+export function madeToOrderFaqs(f: BusinessFacts = businessFacts()): Faq[] {
   return [
     {
-      q: `How much does it cost to order egusi or ogbono soup in ${f.city}?`,
-      a: "It depends on the soup, how much you want and the market price of the ingredients that week. You never pay a guessed price: we send you a costed market list (ingredients plus our service charge) and you only pay once you've seen and agreed to it. Transport or delivery is added where it applies.",
+      q: `How much does it cost to order egusi or ogbono soup, or stew and chicken, in ${f.city}?`,
+      a: "It depends on the dish, how much you want and the market price of the ingredients that week. You never pay a guessed price: we send you a costed market list (ingredients plus our service charge) and you only pay once you've seen and agreed to it. Transport or delivery is added where it applies.",
     },
     {
-      q: "Can you come and cook the soup in my house?",
+      q: "Can you come and cook it in my house?",
       a: `Yes. Choose "Come and cook at my home" when you send your request and we cook in your kitchen in ${serviceAreaPhrase(f)}. Or choose "Cook at yours and deliver" and we cook at our kitchen and bring it to you.`,
     },
     {
-      q: "Can I choose the meat, fish or how the soup is cooked?",
-      a: "Yes. Tell us in your request (for example assorted meat, goat meat, dry fish, ponmo, less pepper, more crayfish). It goes on your market list, so the price you see already includes it.",
+      q: "Can I choose the meat, fish or how it is cooked?",
+      a: "Yes. Tell us in your request (for example assorted meat, goat meat, dry fish, ponmo, less pepper, more crayfish, fried or grilled chicken). It goes on your market list, so the price you see already includes it.",
     },
     {
-      q: "Which soups can I order?",
-      a: `${SOUPS.map((s) => s.name.replace(" Soup", "")).join(", ")}, and other Nigerian soups on request. If you don't see yours, choose "Another soup" and tell us which one.`,
+      q: "What can I order made to order?",
+      a: `${MADE_TO_ORDER.map((d) => d.name).join(", ")}, and other Nigerian soups, stews and chicken dishes on request. If you don't see yours, choose "Something else" and tell us which one.`,
     },
     {
       q: "Do I pay before I know the price?",
-      a: "No. Sending a soup request is free. You only pay after we've sent you the costed market list and you've confirmed it.",
+      a: "No. Sending a request is free. You only pay after we've sent you the costed market list and you've confirmed it.",
     },
   ];
 }
@@ -173,7 +174,7 @@ export function cateringFaqs(f: BusinessFacts = businessFacts(), fromPrice?: num
     },
     {
       q: "What food can you cater?",
-      a: "Nigerian party favourites from our kitchen: jollof rice, fried rice, coconut rice and white rice, chicken, turkey and beef, plantain, salad, spaghetti, stew, and soups such as egusi, ogbono, afang and oha cooked to order.",
+      a: "Nigerian party favourites from our kitchen: jollof rice, fried rice, coconut rice and white rice, chicken, turkey and beef, plantain, salad, spaghetti, stew, and soups and stews such as egusi, ogbono, afang, oha and tomato stew cooked to order.",
     },
     {
       q: "What kind of events do you cater?",
@@ -271,7 +272,7 @@ export function restaurantJsonLd(items: Pick<BentoMenuItem, "id" | "title" | "de
     url: f.url,
     image: abs(f.url, BRAND.logoPath),
     logo: abs(f.url, BRAND.logoPath),
-    description: `Online Nigerian food delivery in ${f.city}: jollof rice, fried rice, coconut rice, stir-fry spaghetti, chicken, turkey, plantain and made-to-order soups. Order online, pay with Paystack and track your delivery live.`,
+    description: `Online Nigerian food delivery in ${f.city}: jollof rice, fried rice, coconut rice, stir-fry spaghetti, chicken, turkey, plantain and made-to-order soups, stews and chicken. Order online, pay with Paystack and track your delivery live.`,
     servesCuisine: ["Nigerian", "West African", "African"],
     priceRange: prices.length ? `₦${Math.min(...prices).toLocaleString("en-NG")} - ₦${Math.max(...prices).toLocaleString("en-NG")}` : "₦₦",
     currenciesAccepted: BRAND.currency,
