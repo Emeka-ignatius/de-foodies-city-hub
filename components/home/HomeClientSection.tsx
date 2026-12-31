@@ -16,6 +16,9 @@ export interface HomeClientSectionProps {
   branchName: string;
   status?: SiteStatus;
   promos?: HomepagePromos;
+  /** Server-rendered blocks passed in by the page: the first-order offer above the menu, Google reviews below it */
+  offerSlot?: React.ReactNode;
+  reviewsSlot?: React.ReactNode;
 }
 
 const hasChoices = (item: BentoMenuItem) => (item.modifierGroups ?? []).some((g) => g.options.length > 0);
@@ -26,6 +29,8 @@ export const HomeClientSection: React.FC<HomeClientSectionProps> = ({
   branchName,
   status,
   promos,
+  offerSlot,
+  reviewsSlot,
 }) => {
   const [selectedItem, setSelectedItem] = useState<BentoMenuItem | null>(null);
   const [added, setAdded] = useState<{ n: number; title: string } | null>(null);
@@ -63,6 +68,7 @@ export const HomeClientSection: React.FC<HomeClientSectionProps> = ({
 
   return (
     <>
+      {offerSlot}
       <BentoGrid
         items={items}
         isBranchActive={isBranchActive}
@@ -72,6 +78,8 @@ export const HomeClientSection: React.FC<HomeClientSectionProps> = ({
         onAddItem={quickAdd}
         promos={promos}
       />
+
+      {reviewsSlot}
 
       <SiteFooter />
 

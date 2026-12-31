@@ -9,6 +9,8 @@ import { isRealCustomerEmail } from "./order-emails";
 /**
  * Attaches a person's earlier guest orders to their account.
  *
+ * Call this ONLY once the person has proven they own the email (6-digit code or password reset).
+ *
  * Matched on EMAIL only, case-insensitively. A phone number is deliberately not used: nothing proves who owns it, so
  * anyone could sign up with a stranger's number and read that stranger's name and delivery address.
  *
@@ -35,6 +37,9 @@ export async function linkGuestOrders(user: { id: string; email: string }): Prom
  * "Save my details for next time": turns a guest order into an account, with the details the customer already gave.
  * Only someone holding that order's signed link (the browser that just paid) can do this, and only for a paid order.
  * Never required to order: this runs after the money is taken.
+ *
+ * Only that one order is linked here. The email is NOT marked verified, so the caller should send a confirmation code
+ * (sendVerificationCode) before any other guest orders on this email are attached.
  */
 export async function createAccountFromGuestOrder(input: { orderNumber: string; token: string; passwordHash: string }) {
   if (!verifyGuestTrackingToken(input.orderNumber, input.token)) {
@@ -65,7 +70,9 @@ export async function createAccountFromGuestOrder(input: { orderNumber: string; 
       marketingConsentAt: order.marketingConsent ? new Date() : null,
     },
   });
-  await linkGuestOrders({ id: user.id, email });
+  // The order whose signed link they hold is theirs for certain: link just that one. Older guest orders on the same
+  // email wait until they confirm the email with the code (sign-up doesn't prove who owns an address).
+  await db.instantOrder.updateMany({ where: { orderNumber: input.orderNumber, userId: null }, data: { userId: user.id } });
   return user;
 }
 

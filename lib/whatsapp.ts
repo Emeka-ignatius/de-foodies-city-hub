@@ -1,3 +1,5 @@
+import { PREP_RANGE } from "./prep-time";
+
 /**
  * WhatsApp helpers. We use plain click-to-chat links (wa.me): no Meta approval or API needed, and the same
  * links work on a phone and on WhatsApp Web. Nothing here sends a message by itself; a person taps Send.
@@ -90,6 +92,36 @@ export function chaseUnpaidMessage(o: { name: string; cartSummary?: string | nul
     `Hi ${first}! This is De-Foodies City Hub. 👋`,
     `You started a pre-order${what} but it isn't paid yet. Still want it? I can hold your spot, or help if the payment gave you trouble.`,
   ].join("\n");
+}
+
+/**
+ * Admin → a customer who started checking out a live order but never paid. There is no safe "pay" link to send
+ * (the tracking page only follows an order), so we ask for a YES and resend the payment link ourselves.
+ */
+export function stillWantItMessage(o: { name: string; items?: { quantity: number; name: string }[]; total?: number | string | null }): string {
+  const first = o.name.trim().split(/\s+/)[0] || "there";
+  const shown = (o.items ?? []).slice(0, 3).map((i) => `${i.quantity}× ${i.name}`);
+  const more = (o.items?.length ?? 0) > 3 ? ` +${(o.items?.length ?? 0) - 3} more` : "";
+  const what = shown.length ? ` (${shown.join(", ")}${more}${o.total ? `, ${naira(o.total)}` : ""})` : o.total ? ` (${naira(o.total)})` : "";
+  return [
+    `Hi ${first}! This is De-Foodies City Hub. 👋`,
+    `You started an order${what} but it didn't go through. Still want it? We'll cook it fresh, ready in ${PREP_RANGE}.`,
+    "Just reply YES and I'll send your payment link right away. 🍲",
+  ].join("\n\n");
+}
+
+/**
+ * Admin → a past customer who ticked the marketing box: a warm "order again". Never mentions a discount, because
+ * there may not be one. `lastDish` is their most recent dish when we know it.
+ */
+export function winBackMessage(o: { name: string; lastDish?: string | null; siteUrl?: string | null }): string {
+  const first = o.name.trim().split(/\s+/)[0] || "there";
+  return [
+    `Hi ${first}! This is De-Foodies City Hub. 👋`,
+    o.lastDish ? `It's been a while! Missing your ${o.lastDish}? We'd love to cook it for you again.` : "It's been a while! We'd love to cook for you again.",
+    `Everything is cooked fresh after you order, ready in ${PREP_RANGE}.${o.siteUrl ? `\n\nOrder here: ${o.siteUrl}` : ""}`,
+    "Or just reply here and tell us what you fancy. 🍲",
+  ].join("\n\n");
 }
 
 /** Admin → someone who asked about an event. */

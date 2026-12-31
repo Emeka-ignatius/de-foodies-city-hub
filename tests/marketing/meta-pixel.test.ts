@@ -30,7 +30,7 @@ describe("Meta Pixel helper", () => {
 
   it("sends Purchase with the order number as the event ID", async () => {
     const fbq = vi.fn();
-    vi.stubGlobal("window", { fbq });
+    vi.stubGlobal("window", { fbq, location: { pathname: "/checkout" } });
     const { metaTrack } = await load("123");
     metaTrack("Purchase", { value: 5000, currency: "NGN" }, "DF-1");
     expect(fbq).toHaveBeenCalledWith("track", "Purchase", { value: 5000, currency: "NGN" }, { eventID: "DF-1" });
@@ -38,7 +38,7 @@ describe("Meta Pixel helper", () => {
 
   it("does nothing when no pixel ID is set", async () => {
     const fbq = vi.fn();
-    vi.stubGlobal("window", { fbq });
+    vi.stubGlobal("window", { fbq, location: { pathname: "/checkout" } });
     const { metaTrack, META_PIXEL_ID } = await load("");
     metaTrack("AddToCart", { value: 1 });
     expect(META_PIXEL_ID).toBe("");
@@ -48,5 +48,27 @@ describe("Meta Pixel helper", () => {
   it("keeps only the digits of the ID, so it can't break the page script", async () => {
     const { META_PIXEL_ID } = await load(" 1234'); alert(1)//5 ");
     expect(META_PIXEL_ID).toBe("123415");
+  });
+});
+
+describe("pages the pixel must stay off", () => {
+  it("blocks pages whose address carries a private token", async () => {
+    const { isPixelBlocked } = await load("123");
+    expect(isPixelBlocked("/orders")).toBe(true);
+    expect(isPixelBlocked("/orders/abc")).toBe(true);
+    expect(isPixelBlocked("/reset-password")).toBe(true);
+    expect(isPixelBlocked("/set-password")).toBe(true);
+    expect(isPixelBlocked("/menu")).toBe(false);
+    expect(isPixelBlocked("/ordersomething")).toBe(false);
+  });
+  it("metaTrack does nothing on a blocked page", async () => {
+    const fbq = vi.fn();
+    vi.stubGlobal("window", { fbq, location: { pathname: "/orders" } });
+    const { metaTrack } = await load("123");
+    metaTrack("PageView");
+    expect(fbq).not.toHaveBeenCalled();
+    vi.stubGlobal("window", { fbq, location: { pathname: "/menu" } });
+    metaTrack("PageView");
+    expect(fbq).toHaveBeenCalledWith("track", "PageView");
   });
 });

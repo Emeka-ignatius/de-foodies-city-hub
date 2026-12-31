@@ -10,6 +10,7 @@ import { trackingPath } from "./guest-access";
 import { cookFrom, prepWindowText } from "./prep-time";
 import { whenText } from "./branch-hours";
 import { referralOfferFor } from "./referral-service";
+import { getFirstOrderOffer } from "./first-order-offer";
 import {
   orderCancelledEmail,
   orderConfirmedEmail,
@@ -265,7 +266,7 @@ export async function emailOrderAlert(orderId: string): Promise<boolean> {
 export async function emailWelcome(user: { id: string; email: string; name: string | null }): Promise<boolean> {
   try {
     if (!isRealCustomerEmail(user.email)) return false;
-    const m = welcomeEmail(emailSite(), { name: user.name });
+    const m = welcomeEmail(emailSite(), { name: user.name }, await getFirstOrderOffer());
     return sendEmail(user.email, m.subject, m.html, m.text, { idempotencyKey: `welcome-${user.id}`, tag: "welcome" });
   } catch (err) {
     console.error("[mail] Welcome email failed:", err);

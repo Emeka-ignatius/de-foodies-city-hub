@@ -110,9 +110,12 @@ export async function changeOrderStatus(opts: {
   role: Role;
   userId: string;
   note?: string;
+  /** The branch this staff member works at. Leave out (or null) for admins, who work across every branch. */
+  staffBranchId?: string | null;
 }) {
   const order = await db.instantOrder.findUnique({ where: { id: opts.orderId } });
   if (!order) throw new Error("Order not found");
+  if (opts.staffBranchId && order.branchId !== opts.staffBranchId) throw new Error("This order belongs to another branch");
   if (order.paymentStatus !== PaymentStatus.PAID) throw new Error("Order has not been paid");
   // "Out for delivery" only makes sense for delivery orders. Pickup and dine-in go READY -> DELIVERED (collected / served).
   if (opts.to === FulfillmentStatus.OUT_FOR_DELIVERY && order.fulfillmentType !== "DELIVERY") {

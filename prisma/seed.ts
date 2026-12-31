@@ -12,6 +12,22 @@ async function main() {
     throw new Error("db:seed is for development only. For a real database run: pnpm db:bootstrap");
   }
 
+  // Staff logins are created with this password, so it must be set (and not guessable) before anything is written.
+  const password = process.env.SEED_STAFF_PASSWORD;
+  if (!password || password.length < 12) {
+    throw new Error("Set SEED_STAFF_PASSWORD (at least 12 characters) before running db:seed.");
+  }
+  // Not a local database? Then the seed only runs when you've said so on purpose. (The address is never printed.)
+  let dbHost = "";
+  try {
+    dbHost = new URL(process.env.DATABASE_URL ?? "").hostname;
+  } catch {
+    /* unreadable address: treated as not local */
+  }
+  if (!["localhost", "127.0.0.1", "::1", "[::1]"].includes(dbHost) && process.env.SEED_CONFIRM_NOT_LIVE !== "yes") {
+    throw new Error("DATABASE_URL doesn't point at this computer. If this is NOT your live database, set SEED_CONFIRM_NOT_LIVE=yes to continue.");
+  }
+
   const branch = await db.branch.upsert({
     where: { id: BRANCH_ID },
     update: {},
@@ -94,9 +110,8 @@ async function main() {
     }
   }
 
-  // Staff accounts for local/dev testing. Set SEED_STAFF_PASSWORD; refuses to run in production without it.
-  const password = process.env.SEED_STAFF_PASSWORD;
-  const hash = await bcrypt.hash(password ?? "ChangeMe123!", 10);
+  // Staff accounts for local/dev testing, all using SEED_STAFF_PASSWORD (checked at the top).
+  const hash = await bcrypt.hash(password, 12);
   const staff: { email: string; name: string; role: Role }[] = [
     {
       email: "admin@defoodies.test",

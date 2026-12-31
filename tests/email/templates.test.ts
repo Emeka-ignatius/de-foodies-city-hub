@@ -116,3 +116,20 @@ describe("who gets which email", () => {
     expect(emailForStatus("PREPARING", "DINE_IN")).toBeNull();
   });
 });
+
+describe("welcomeEmail first-order offer", () => {
+  const offer = { code: "FIRST1K", description: "₦1,000 off, on food worth ₦5,000 or more", endsLabel: "31 Jan" };
+
+  it("shows the code and an auto-apply link when an offer is live", () => {
+    const m = welcomeEmail(site, { name: "Ada Obi" }, offer);
+    expect(m.html).toContain("FIRST1K");
+    expect(m.html).toContain("https://www.defoodiescityhub.com/?code=FIRST1K");
+    expect(m.text).toContain("Use code FIRST1K (ends 31 Jan)");
+  });
+
+  it("is unchanged when there is no offer", () => {
+    const m = welcomeEmail(site, { name: "Ada Obi" });
+    expect(m.html).not.toContain("first order offer");
+    expect(m.text).not.toContain("Use code");
+  });
+});

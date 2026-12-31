@@ -10,6 +10,11 @@ const OPEN_PREFIXES = [
   "/login",
   "/forgot-password",
   "/reset-password",
+  // legal and contact pages must always be reachable
+  "/privacy-policy",
+  "/terms",
+  "/contact",
+  "/.well-known",
   // staff portals
   "/admin",
   "/kitchen",

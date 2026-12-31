@@ -53,6 +53,8 @@ export interface AdminOrderFilters {
   q?: string;
   /** only orders that are running long / need a refund */
   attention?: "long" | "refund";
+  /** only live orders where checkout started but nothing was paid (for the "Still want it?" follow-up) */
+  unpaid?: boolean;
   /** the orders behind an Overview card: today's sales, or what is in progress right now */
   view?: "today" | "active";
   page?: number;
@@ -68,6 +70,11 @@ export async function listAdminOrders(filters: AdminOrderFilters = {}, now: Date
   if (filters.attention === "refund") {
     where.status = FulfillmentStatus.CANCELLED;
     where.paymentStatus = PaymentStatus.PAID;
+  }
+  if (filters.unpaid) {
+    where.paymentStatus = PaymentStatus.PENDING;
+    where.status = FulfillmentStatus.AWAITING_PAYMENT;
+    where.isPreorder = false; // pre-orders have their own chase on the Pre-orders page
   }
   // These two must match what getOverviewStats counts, so a card's number equals the list it opens.
   if (filters.view === "today") {

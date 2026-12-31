@@ -12,7 +12,9 @@ const FOOTER_LINKS = [
   { label: "Meal Plans", href: "/subscriptions" },
   { label: "Track an order", href: "/orders" },
   { label: "Refer a friend", href: "/refer" },
-  ...(WHATSAPP ? [{ label: "Contact", href: `https://wa.me/${WHATSAPP}` }] : []),
+  { label: "Contact", href: "/contact" },
+  { label: "Privacy", href: "/privacy-policy" },
+  { label: "Terms", href: "/terms" },
 ];
 
 // Profile URLs come from env vars; a network with no URL set is hidden instead of linking to "#".

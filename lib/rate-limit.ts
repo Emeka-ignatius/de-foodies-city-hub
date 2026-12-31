@@ -91,4 +91,10 @@ export const LIMITS = {
   promoCheckPerIp: { max: 30, windowMs: 10 * 60 * 1000 },
   /** "Save my details" after a guest order: it creates an account */
   guestAccountPerIp: { max: 5, windowMs: 60 * 60 * 1000 },
+  /** Entering the emailed 6-digit code. The code itself also burns after 5 wrong tries. */
+  verifyCodePerUser: { max: 10, windowMs: 15 * 60 * 1000 },
+  verifyCodePerIp: { max: 30, windowMs: 15 * 60 * 1000 },
+  /** Asking for a new code (each one sends an email) */
+  resendCodePerUser: { max: 5, windowMs: 60 * 60 * 1000 },
+  resendCodePerIp: { max: 15, windowMs: 60 * 60 * 1000 },
 } satisfies Record<string, Limit>;

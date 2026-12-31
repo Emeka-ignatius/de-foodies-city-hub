@@ -7,6 +7,7 @@ import { signUpAction, loginAction } from "@/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
+import { VerifyEmailCode } from "@/components/auth/VerifyEmailCode";
 
 function SignUpForm() {
   const router = useRouter();
@@ -17,6 +18,14 @@ function SignUpForm() {
   const [phone, setPhone] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  // After sign-up, if we emailed a code: where to go once they enter it or skip.
+  const [verifyStep, setVerifyStep] = useState<{ redirectTo: string } | null>(null);
+  const [verified, setVerified] = useState(false);
+
+  const finish = (to: string) => {
+    router.push(to);
+    router.refresh();
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,12 +49,29 @@ function SignUpForm() {
       const loginRes = await loginAction({ email, password, callbackUrl });
       if (!loginRes.success) {
         router.push("/login");
+      } else if (res.needsVerification) {
+        // 3. They're signed in; offer the code step (skippable) before moving on.
+        setVerifyStep({ redirectTo: loginRes.redirectTo ?? "/" });
       } else {
-        router.push(loginRes.redirectTo ?? "/");
-        router.refresh();
+        finish(loginRes.redirectTo ?? "/");
       }
     });
   };
+
+  if (verifyStep) {
+    return (
+      <div>
+        <h2 className="text-xl font-bold text-[var(--brand-on-surface)] mb-1">Confirm your email</h2>
+        <p className="text-xs text-[var(--brand-secondary-text)] mb-6">Your account is ready. One quick step, and you can skip it.</p>
+        <VerifyEmailCode email={email.trim().toLowerCase()} justSent onVerified={() => setVerified(true)} onSkip={() => finish(verifyStep.redirectTo)} />
+        {verified && (
+          <Button onClick={() => finish(verifyStep.redirectTo)} className="w-full h-11 mt-4 rounded-xl bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-dim)] text-[var(--brand-on-primary)] font-bold text-sm">
+            Continue
+          </Button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div>

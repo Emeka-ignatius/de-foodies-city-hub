@@ -4,8 +4,8 @@ import { issueText, pageName, stepText } from "../../lib/footprints-report";
 
 vi.mock("../../lib/db", () => ({
   db: {
-    siteVisit: { upsert: vi.fn(), deleteMany: vi.fn() },
-    siteVisitEvent: { createMany: vi.fn() },
+    siteVisit: { findUnique: vi.fn(), create: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
+    siteVisitEvent: { createMany: vi.fn(), count: vi.fn() },
   },
 }));
 
@@ -59,8 +59,10 @@ describe("saving footprints", () => {
     POST(new Request("https://x.test/api/fp", { method: "POST", body: JSON.stringify(body), headers: { "user-agent": ua, "x-real-ip": "1.2.3.4", ...extra } }) as never);
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     resetRateLimits();
+    vi.mocked(db.siteVisit.findUnique).mockResolvedValue(null as never);
+    vi.mocked(db.siteVisitEvent.count).mockResolvedValue(0 as never);
   });
 
   it("creates the visit with device, place and source, then saves its steps", async () => {
@@ -70,9 +72,8 @@ describe("saving footprints", () => {
       { "x-vercel-ip-city": "Ikeja", "x-vercel-ip-country-region": "LA", "x-vercel-ip-country": "NG" },
     );
     expect(res.status).toBe(204);
-    const arg = vi.mocked(db.siteVisit.upsert).mock.calls[0][0];
-    expect(arg.create).toMatchObject({ id: "visit-1234567890ab", device: "mobile", os: "iOS", browser: "TikTok app", city: "Ikeja", region: "LA", source: "tiktok", isReturning: true, pageViews: 1, screen: "390x844" });
-    expect(arg.update).toMatchObject({ pageViews: { increment: 1 } });
+    const arg = vi.mocked(db.siteVisit.create).mock.calls[0][0];
+    expect(arg.data).toMatchObject({ id: "visit-1234567890ab", device: "mobile", os: "iOS", browser: "TikTok app", city: "Ikeja", region: "LA", source: "tiktok", isReturning: true, pageViews: 1, screen: "390x844" });
     expect(vi.mocked(db.siteVisitEvent.createMany).mock.calls[0][0]).toEqual({
       data: [
         { visitId: "visit-1234567890ab", type: "page_view", path: "/", menuItemId: null, label: null, value: null },
@@ -84,13 +85,53 @@ describe("saving footprints", () => {
   it("ignores bots and junk without ever showing an error", async () => {
     expect((await post({ s: "visit-1234567890ab", v: "visitor-1234567890", e: [{ t: "page_view", p: "/" }] }, "Googlebot/2.1")).status).toBe(204);
     expect((await post({ nonsense: true })).status).toBe(204);
-    expect(db.siteVisit.upsert).not.toHaveBeenCalled();
+    expect(db.siteVisit.create).not.toHaveBeenCalled();
   });
 
   it("keeps working when the database is unavailable", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.mocked(db.siteVisit.upsert).mockRejectedValueOnce(new Error("down"));
+    vi.mocked(db.siteVisit.create).mockRejectedValueOnce(new Error("down"));
     expect((await post({ s: "visit-1234567890ab", v: "visitor-1234567890", e: [{ t: "page_view", p: "/" }] })).status).toBe(204);
+  });
+
+  const body = (n = 1) => ({ s: "visit-1234567890ab", v: "visitor-1234567890", e: Array.from({ length: n }, () => ({ t: "page_view", p: "/menu" })) });
+
+  it("adds to an existing visit only for the visitor who started it", async () => {
+    vi.mocked(db.siteVisit.findUnique).mockResolvedValue({ visitorId: "someone-else-1234" } as never);
+    expect((await post(body())).status).toBe(204);
+    expect(db.siteVisit.update).not.toHaveBeenCalled();
+    expect(db.siteVisitEvent.createMany).not.toHaveBeenCalled();
+
+    vi.mocked(db.siteVisit.findUnique).mockResolvedValue({ visitorId: "visitor-1234567890" } as never);
+    await post(body(2));
+    expect(db.siteVisit.update).toHaveBeenCalledOnce();
+    expect(vi.mocked(db.siteVisit.update).mock.calls[0][0].data).toMatchObject({ pageViews: { increment: 2 } });
+    expect(db.siteVisitEvent.createMany).toHaveBeenCalledOnce();
+  });
+
+  it("caps the steps stored for one visit at 500", async () => {
+    vi.mocked(db.siteVisit.findUnique).mockResolvedValue({ visitorId: "visitor-1234567890" } as never);
+    vi.mocked(db.siteVisitEvent.count).mockResolvedValue(499 as never);
+    await post(body(3));
+    expect(vi.mocked(db.siteVisitEvent.createMany).mock.calls[0][0]?.data).toHaveLength(1);
+
+    vi.mocked(db.siteVisitEvent.createMany).mockClear();
+    vi.mocked(db.siteVisitEvent.count).mockResolvedValue(500 as never);
+    expect((await post(body(3))).status).toBe(204);
+    expect(db.siteVisitEvent.createMany).not.toHaveBeenCalled();
+  });
+
+  it("drops a post from another site", async () => {
+    const res = await post(body(), ANDROID_CHROME, { origin: "https://evil.example", host: "x.test" });
+    expect(res.status).toBe(204);
+    expect(db.siteVisit.create).not.toHaveBeenCalled();
+    await post(body(), ANDROID_CHROME, { origin: "https://x.test", host: "x.test" });
+    expect(db.siteVisit.create).toHaveBeenCalledOnce();
+  });
+
+  it("limits how many new visits one address can start in an hour", async () => {
+    for (let i = 0; i < 35; i++) await post({ ...body(), s: `visit-${String(i).padStart(12, "0")}` });
+    expect(db.siteVisit.create).toHaveBeenCalledTimes(30);
   });
 });
 

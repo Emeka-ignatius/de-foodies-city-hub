@@ -19,10 +19,10 @@ const SaveDetailsSchema = z
 /**
  * "Save my details for next time", offered after a guest's payment goes through.
  * Makes an account from the details already given on the order (the customer only chooses a password), links their
- * earlier guest orders, and signs them in. The order itself never depends on this.
+ * the order they just paid for, and signs them in. Other guest orders on that email wait for an emailed code. The order itself never depends on this.
  */
 export async function saveGuestDetailsAction(input: z.infer<typeof SaveDetailsSchema>) {
-  return guard<{ email: string }>(async () => {
+  return guard<{ email: string; needsVerification: boolean }>(async () => {
     if (!hit(`guest-account:ip:${await clientIp()}`, LIMITS.guestAccountPerIp)) {
       throw new UserFacingError("Too many attempts. Please try again later.");
     }
@@ -42,6 +42,14 @@ export async function saveGuestDetailsAction(input: z.infer<typeof SaveDetailsSc
     } catch (err) {
       console.error("[saveGuestDetailsAction] welcome email failed:", err);
     }
-    return { email: user.email };
+    // Their other guest orders on this email wait until they confirm the email with a code.
+    let needsVerification = false;
+    try {
+      const { sendVerificationCode } = await import("../lib/email-verification");
+      needsVerification = (await sendVerificationCode({ id: user.id, email: user.email })).sent;
+    } catch (err) {
+      console.error("[saveGuestDetailsAction] sending verification code failed:", err);
+    }
+    return { email: user.email, needsVerification };
   });
 }

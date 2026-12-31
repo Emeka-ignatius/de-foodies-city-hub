@@ -18,6 +18,16 @@ declare global {
 /** Digits only, so a pasted value with spaces can't break the script it's placed in. */
 export const META_PIXEL_ID = (process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "").replace(/\D/g, "");
 
+/**
+ * Pages whose address carries a private token (/orders?o=..&t=.., /reset-password?token=..). The pixel must never load
+ * or fire there, or the token would be sent to Meta in the page URL.
+ */
+export const PIXEL_BLOCKED_PREFIXES = ["/orders", "/reset-password", "/set-password"];
+
+export function isPixelBlocked(path: string): boolean {
+  return PIXEL_BLOCKED_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
+}
+
 export type MetaEvent = "PageView" | "ViewContent" | "AddToCart" | "InitiateCheckout" | "Purchase";
 
 export interface MetaContent {
@@ -28,6 +38,7 @@ export interface MetaContent {
 
 export function metaTrack(event: MetaEvent, params?: Record<string, unknown>, eventId?: string, tries = 0) {
   if (!META_PIXEL_ID || typeof window === "undefined") return;
+  if (isPixelBlocked(window.location.pathname)) return;
   if (typeof window.fbq !== "function") {
     // The pixel loads just after the page, so an event from the first page can arrive first: wait up to ~5s for it.
     if (tries < 10) setTimeout(() => metaTrack(event, params, eventId, tries + 1), 500);

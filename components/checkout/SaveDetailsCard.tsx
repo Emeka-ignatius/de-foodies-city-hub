@@ -10,15 +10,27 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveGuestDetailsAction } from "@/actions/guest-account";
 import { InputField } from "./FulfillmentSelector";
+import { VerifyEmailCode } from "@/components/auth/VerifyEmailCode";
 
 export const SaveDetailsCard: React.FC<{ orderNumber: string; guestToken: string; email: string }> = ({ orderNumber, guestToken, email }) => {
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [state, setState] = useState<"offer" | "saved" | "skipped">("offer");
+  const [state, setState] = useState<"offer" | "saved" | "verify" | "skipped">("offer");
 
   if (state === "skipped") return null;
+
+  if (state === "verify") {
+    return (
+      <div className="mb-6">
+        <p className="mb-2 text-left text-sm font-bold" style={{ color: "var(--brand-on-surface)" }}>
+          Saved. You&apos;re signed in.
+        </p>
+        <VerifyEmailCode email={email} justSent onVerified={() => router.refresh()} onSkip={() => setState("saved")} />
+      </div>
+    );
+  }
 
   if (state === "saved") {
     return (
@@ -39,7 +51,7 @@ export const SaveDetailsCard: React.FC<{ orderNumber: string; guestToken: string
     setBusy(false);
     if (!r) return setError("Something went wrong. You can also create an account any time from Sign in.");
     if (!r.ok) return setError(r.error);
-    setState("saved");
+    setState(r.data.needsVerification ? "verify" : "saved");
     router.refresh(); // the header now knows they're signed in
   };
 

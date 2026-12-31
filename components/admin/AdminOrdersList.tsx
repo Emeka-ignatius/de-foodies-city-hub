@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { adminSetOrderStatusAction, assignDeliveryAction, bookCourierAction, cancelOrderAction, locateOrderAddressAction, quoteOrderDeliveryAction, refreshCourierAction, releaseCourierAction, retryRefundAction } from "@/actions/admin-orders";
 import { unwrap, type ActionResult } from "@/lib/action-result";
-import { orderUpdateMessage, reviewRequestMessage, waLink } from "@/lib/whatsapp";
+import { orderUpdateMessage, reviewRequestMessage, stillWantItMessage, waLink } from "@/lib/whatsapp";
 import { prepWindowText } from "@/lib/prep-time";
 
 /** Google Business Profile "ask for reviews" link (Business Profile → Read reviews → Get more reviews) */
@@ -33,6 +33,9 @@ const STATUS_TONE: Record<string, string> = {
   DELIVERED: "bg-emerald-500/15 text-emerald-300",
   CANCELLED: "bg-red-500/15 text-red-300",
 };
+
+/** Too-old unpaid orders aren't worth chasing: the "still want it?" button only shows for ones under 3 days old. */
+const CHASE_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 
 const ghost = "px-3 py-1.5 rounded-lg bg-neutral-800 text-neutral-200 text-xs font-bold hover:bg-neutral-700 disabled:opacity-50";
 
@@ -175,6 +178,7 @@ const PriceTable: React.FC<{ q: OrderDeliveryQuote; picked: string | null }> = (
 
 const OrderRow: React.FC<{ o: AdminOrderRow; agents: Agent[]; run: <T>(call: () => Promise<ActionResult<T>>, ok: (r: T) => string) => Promise<boolean>; busy: boolean }> = ({ o, agents, run, busy }) => {
   const [open, setOpen] = useState(false);
+  const [openedAt] = useState(() => Date.now());
   const paid = o.paymentStatus === "PAID" || o.paymentStatus === "REFUNDED";
   const final = o.status === "DELIVERED" || o.status === "CANCELLED";
   const [quote, setQuote] = useState<OrderDeliveryQuote | null>(null);
@@ -439,6 +443,15 @@ const OrderRow: React.FC<{ o: AdminOrderRow; agents: Agent[]; run: <T>(call: () 
             {!paid && !final && <p className="text-xs text-neutral-500">Not paid yet. It moves on its own once payment is confirmed, or you can cancel it.</p>}
 
             {paid && !final && o.customerPhone && <WhatsAppUpdate o={o} />}
+            {!paid && o.status === "AWAITING_PAYMENT" && o.paymentStatus === "PENDING" && o.customerPhone && openedAt - Date.parse(o.createdAt) < CHASE_WINDOW_MS && (
+              <a
+                href={waLink(o.customerPhone, stillWantItMessage({ name: o.customerName, items: o.items.map((i) => ({ quantity: i.quantity, name: i.name })), total: o.paidTotal }))}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-extrabold hover:bg-emerald-500/20">
+                Still want it? on WhatsApp
+              </a>
+            )}
             {o.status === "DELIVERED" && o.customerPhone && (
               <a
                 href={waLink(o.customerPhone, reviewRequestMessage({ name: o.customerName, reviewUrl: REVIEW_URL }))}
