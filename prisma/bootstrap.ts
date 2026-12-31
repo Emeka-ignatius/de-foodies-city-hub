@@ -39,7 +39,7 @@ async function main() {
     console.log(`${email} already existed: now a System Admin (password unchanged).`);
   } else {
     await db.user.create({
-      data: { email, name: process.env.OWNER_NAME?.trim() || "Owner", role: Role.SYSTEM_ADMIN, password: await bcrypt.hash(password, 10) },
+      data: { email, name: process.env.OWNER_NAME?.trim() || "Owner", role: Role.SYSTEM_ADMIN, password: await bcrypt.hash(password, 12) },
     });
     console.log(`Created System Admin ${email}.`);
   }

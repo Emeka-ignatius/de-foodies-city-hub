@@ -7,6 +7,7 @@
  */
 
 import React from "react";
+import Link from "next/link";
 import { TAX_RATE as TAX_RATE_DEFAULT } from "@/constants/pricing";
 import { PrepTimeNote } from "@/components/PrepTimeNote";
 
@@ -236,7 +237,15 @@ export const PaymentPanel: React.FC<Props> = ({
         className="text-center text-xs mt-3"
         style={{ color: "var(--brand-secondary-text)" }}
       >
-        By clicking Pay, you agree to our Terms and Conditions.
+        By clicking Pay, you agree to our{" "}
+        <Link href="/terms" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+          Terms and Conditions
+        </Link>{" "}
+        and{" "}
+        <Link href="/privacy-policy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+          Privacy Policy
+        </Link>
+        .
       </p>
     </div>
   );

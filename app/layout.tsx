@@ -13,6 +13,7 @@ import { ClientShell } from "@/components/layout/ClientShell";
 import { SiteAnalytics } from "@/components/analytics/SiteAnalytics";
 import { MetaPixel } from "@/components/analytics/MetaPixel";
 import { Footprints } from "@/components/analytics/Footprints";
+import { TrackingNotice } from "@/components/layout/TrackingNotice";
 
 const montserrat = Montserrat({
   subsets: ["latin"],
@@ -104,6 +105,8 @@ export default async function RootLayout({
             bare={bare}
           >
             {children}
+            {/* Inside the shell so it can sit above the cart bar; a notice only, it does not gate any tracking */}
+            <TrackingNotice />
           </ClientShell>
 
           <Toaster

@@ -254,7 +254,14 @@ const footerText = (site: Site) =>
 
 // ───────────────────────────── 1. welcome ─────────────────────────────
 
-export function welcomeEmail(site: Site, user: { name: string | null }): Rendered {
+/** The live first-order promo code, when there is one: shown in the welcome email with a link that applies it. */
+export interface EmailFirstOrderOffer {
+  code: string;
+  description: string;
+  endsLabel: string | null;
+}
+
+export function welcomeEmail(site: Site, user: { name: string | null }, offer: EmailFirstOrderOffer | null = null): Rendered {
   const name = firstName(user.name);
   const perks = [
     ["Order in minutes", "Rice, swallow, soups, stews and proteins, cooked fresh when you order."],
@@ -275,6 +282,7 @@ export function welcomeEmail(site: Site, user: { name: string | null }): Rendere
       title: `Welcome to De-Foodies, ${name}!`,
       lead: "Home-style Nigerian food from our kitchen in Lagos, delivered fresh to your door. We're glad you're here.",
     })}
+    ${offer ? section(box(`${label("Your first order offer")}<p style="margin:0;text-align:center;font-family:${HEAD};font-size:20px;font-weight:700;color:${C.text}">${esc(offer.description)}</p>${codeChip(offer.code)}<p style="margin:0 0 12px;text-align:center;font-family:${BODY};font-size:13px;color:${C.muted}">${offer.endsLabel ? `Ends ${esc(offer.endsLabel)}. ` : ""}Only for your first order.</p>${button(`${site.url}/?code=${encodeURIComponent(offer.code)}`, "Order with my code")}`)) : ""}
     ${section(box(`<p style="margin:0 0 6px;font-family:${HEAD};font-size:20px;font-weight:700;color:${C.text}">What you can do</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${list}</table>`))}
     ${section(`${button(site.url, "See today's menu")}${gap(10)}${button(`${site.url}/soups`, "Order soup, stew or chicken", false)}`)}
     ${section(gap(4))}`,
@@ -282,7 +290,9 @@ export function welcomeEmail(site: Site, user: { name: string | null }): Rendere
   return {
     subject: `Welcome to De-Foodies City Hub, ${name}`,
     html,
-    text: `Welcome to De-Foodies, ${name}!\n\nYour account is ready. Order home-style Nigerian food, pay securely with Paystack and track your delivery live.\n\nSee today's menu: ${site.url}${footerText(site)}`,
+    text: `Welcome to De-Foodies, ${name}!\n\nYour account is ready. Order home-style Nigerian food, pay securely with Paystack and track your delivery live.${
+      offer ? `\n\nYour first order offer: ${offer.description}. Use code ${offer.code}${offer.endsLabel ? ` (ends ${offer.endsLabel})` : ""}. Only for your first order.\nOrder with it: ${site.url}/?code=${encodeURIComponent(offer.code)}` : ""
+    }\n\nSee today's menu: ${site.url}${footerText(site)}`,
   };
 }
 

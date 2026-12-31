@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const { mockDb, mockMail } = vi.hoisted(() => ({
   mockDb: {
-    user: { findUnique: vi.fn(), update: vi.fn() },
+    user: { findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
+    emailVerification: { deleteMany: vi.fn() },
     passwordResetToken: {
       findFirst: vi.fn(),
       findUnique: vi.fn(),
@@ -14,6 +15,8 @@ const { mockDb, mockMail } = vi.hoisted(() => ({
   mockMail: vi.fn(),
 }));
 vi.mock("../../lib/db", () => ({ db: mockDb }));
+const { linkGuestOrders } = vi.hoisted(() => ({ linkGuestOrders: vi.fn() }));
+vi.mock("../../lib/guest-account", () => ({ linkGuestOrders }));
 vi.mock("../../lib/mail", () => ({
   appUrl: () => "http://app.test",
   sendPasswordResetEmail: (...a: unknown[]) => mockMail(...a),
@@ -84,5 +87,20 @@ describe("resetPasswordAction", () => {
     expect(pw).not.toBe("newpassw0rd");
     expect(pw.startsWith("$2")).toBe(true);
     expect(mockDb.passwordResetToken.deleteMany).toHaveBeenCalledWith({ where: { userId: "u1" } });
+  });
+
+  it("proves email ownership: marks the email confirmed (if not already) and links guest orders", async () => {
+    mockDb.passwordResetToken.findUnique.mockResolvedValueOnce({ userId: "u1", usedAt: null, expiresAt: new Date(Date.now() + 1e6) });
+    mockDb.user.findUnique.mockResolvedValueOnce({ id: "u1", email: "a@x.com" });
+    await resetPasswordAction("tok", "newpassw0rd");
+    expect(mockDb.user.updateMany).toHaveBeenCalledWith({ where: { id: "u1", emailVerifiedAt: null }, data: { emailVerifiedAt: expect.any(Date) } });
+    expect(linkGuestOrders).toHaveBeenCalledWith({ id: "u1", email: "a@x.com" });
+  });
+
+  it("a failure while linking orders never breaks the reset", async () => {
+    mockDb.passwordResetToken.findUnique.mockResolvedValueOnce({ userId: "u1", usedAt: null, expiresAt: new Date(Date.now() + 1e6) });
+    mockDb.user.findUnique.mockResolvedValueOnce({ id: "u1", email: "a@x.com" });
+    linkGuestOrders.mockRejectedValueOnce(new Error("db down"));
+    expect((await resetPasswordAction("tok", "newpassw0rd")).success).toBe(true);
   });
 });

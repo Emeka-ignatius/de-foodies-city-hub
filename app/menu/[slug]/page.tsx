@@ -4,12 +4,12 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { SiteFooter } from "@/components/layout/SiteFooter";
-import { FaqList, LandingHero, PrimaryCta, SectionHeading, StandaloneHeader } from "@/components/leads/LandingParts";
+import { FaqList, LandingHero, PrimaryCta, SecondaryCta, SectionHeading, StandaloneHeader } from "@/components/leads/LandingParts";
 import { DishOrderButton } from "@/components/menu/DishOrderButton";
 import { categoryId } from "@/lib/category-id";
 import { getDishBySlug, slugOf } from "@/lib/menu-service";
 import { breadcrumbJsonLd, businessFacts, dishJsonLd, dishSearchName, faqJsonLd, jsonLd, serviceAreaPhrase, type Faq } from "@/lib/seo";
-import { naira } from "@/lib/whatsapp";
+import { naira, waLink } from "@/lib/whatsapp";
 import { startingPriceOf } from "@/lib/starting-price";
 
 /** Reads the live menu (prices change in /admin) and the coming-soon header. */
@@ -119,6 +119,11 @@ export default async function DishPage({ params }: Params) {
           <span className="h-12 px-6 rounded-xl inline-flex items-center font-heading font-bold text-sm" style={{ border: "1px solid var(--brand-outline)" }}>
             Sold out today
           </span>
+        )}
+        {f.phone && (bare || orderable) && (
+          <SecondaryCta href={waLink(f.phone, `Hi De-Foodies, I'd like to order ${dish.title}`)} external>
+            Order on WhatsApp
+          </SecondaryCta>
         )}
       </LandingHero>
 

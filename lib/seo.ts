@@ -10,6 +10,7 @@ import type { BentoMenuItem } from "@/components/bento/BentoCard";
 import { appUrl } from "./mail";
 import { businessWhatsApp } from "./whatsapp";
 import { getPreorderConfig } from "./preorder-config";
+import { PREP_RANGE } from "./prep-time";
 import { MADE_TO_ORDER } from "../constants/lead-content";
 
 export { SOUPS, MADE_TO_ORDER, DISH_GROUPS, MADE_TO_ORDER_STEPS, EVENT_TYPES } from "../constants/lead-content";
@@ -32,8 +33,17 @@ export interface BusinessFacts {
   streetAddress: string;
   phone: string; // E.164, e.g. +2347044640086. Empty when not set.
   whatsappUrl: string;
+  /** Public contact email for customers and data requests (CONTACT_EMAIL, else MAIL_REPLY_TO). Empty when not set. */
+  email: string;
   areas: string[];
   sameAs: string[]; // social profiles, Google Business Profile, directory listings
+}
+
+function contactEmail(env: NodeJS.ProcessEnv): string {
+  const raw = (env.NEXT_PUBLIC_CONTACT_EMAIL ?? env.CONTACT_EMAIL ?? env.MAIL_REPLY_TO ?? "").trim();
+  const m = raw.match(/<([^>]+)>/); // accepts "Name <a@b.com>" too
+  const e = (m ? m[1] : raw).trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : "";
 }
 
 /** Business facts read from the environment. Safe to call on the server only. */
@@ -59,6 +69,7 @@ export function businessFacts(env: NodeJS.ProcessEnv = process.env): BusinessFac
     streetAddress: (env.BRANCH_ADDRESS ?? "").trim(),
     phone: wa ? `+${wa}` : "",
     whatsappUrl: wa ? `https://wa.me/${wa}` : "",
+    email: contactEmail(env),
     areas: getPreorderConfig(env).areas,
     sameAs: [...new Set(sameAs)],
   };
@@ -111,6 +122,14 @@ export function faqs(f: BusinessFacts = businessFacts()): Faq[] {
     {
       q: "How do I pay?",
       a: "You pay online at checkout through Paystack, Nigeria's secure payment gateway. Card payments are supported, and other Paystack options such as bank transfer may be available depending on your bank.",
+    },
+    {
+      q: "How long does delivery take?",
+      a: `Your food is cooked after you order, so it is ready in about ${PREP_RANGE.replace(" mins", "")} minutes. Delivery time is added on top and depends on how far you are from the kitchen. You can follow the order live on the tracking page.`,
+    },
+    {
+      q: "Can I order for later?",
+      a: "Yes. If the kitchen is closed or resting, you can still pay at checkout and we cook your order when it reopens, and checkout tells you when that is. For soups, stews and chicken that need shopping and long cooking, use our made-to-order page (/soups) and tell us the day you need it.",
     },
     {
       q: "Can I track my food order?",

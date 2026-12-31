@@ -24,6 +24,7 @@ function friendly(err: unknown): never {
   if (msg.includes("updated by someone else")) throw new UserFacingError("Someone else just updated this order. Refreshing…");
   if (msg.includes("cannot move order")) throw new UserFacingError("You can't make that change to this order.");
   if (msg.includes("not been paid")) throw new UserFacingError("This order hasn't been paid yet.");
+  if (msg.includes("belongs to another branch")) throw new UserFacingError("This order belongs to another branch.");
   throw err;
 }
 
@@ -59,7 +60,10 @@ export async function advanceOrderStatusAction(orderId: string, to: FulfillmentS
     const session = await auth();
     if (!session?.user) throw new UserFacingError("Please sign in again.");
     try {
-      return await changeOrderStatus({ orderId, to, role: session.user.role, userId: session.user.id });
+      // Kitchen staff and riders tied to a branch can only move that branch's orders; admins aren't tied to one.
+      const isAdmin = ["ADMIN", "SYSTEM_ADMIN"].includes(session.user.role);
+      const branchId = isAdmin ? null : await staffBranchId(session.user.id);
+      return await changeOrderStatus({ orderId, to, role: session.user.role, userId: session.user.id, staffBranchId: branchId });
     } catch (err) {
       friendly(err);
     }

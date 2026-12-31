@@ -56,9 +56,23 @@ export async function resetPasswordAction(
   const hashed = await bcrypt.hash(pw.data, BCRYPT_ROUNDS);
   await db.$transaction([
     db.user.update({ where: { id: record.userId }, data: { password: hashed } }),
+    // Clicking a link we emailed proves they own the address (only when not already confirmed).
+    db.user.updateMany({ where: { id: record.userId, emailVerifiedAt: null }, data: { emailVerifiedAt: new Date() } }),
+    db.emailVerification.deleteMany({ where: { userId: record.userId } }),
     // Burn every outstanding link for this user.
     db.passwordResetToken.deleteMany({ where: { userId: record.userId } }),
   ]);
+
+  // Owning the inbox is what guest-order linking needs. Never let this break the reset itself.
+  try {
+    const user = await db.user.findUnique({ where: { id: record.userId }, select: { id: true, email: true } });
+    if (user) {
+      const { linkGuestOrders } = await import("../lib/guest-account");
+      await linkGuestOrders(user);
+    }
+  } catch (err) {
+    console.error("[resetPasswordAction] linking guest orders failed:", err);
+  }
 
   return { success: true };
 }

@@ -106,6 +106,17 @@ describe("changeOrderStatus", () => {
     ).rejects.toThrow("cannot move order");
   });
 
+  it("blocks staff tied to a different branch, and lets staff of the order's own branch through", async () => {
+    mockDb.instantOrder.findUnique.mockResolvedValue(paid);
+    await expect(
+      changeOrderStatus({ orderId: "o1", to: "PREPARING" as never, role: "KITCHEN_STAFF" as never, userId: "u", staffBranchId: "b2" })
+    ).rejects.toThrow("belongs to another branch");
+    expect(mockDb.instantOrder.updateMany).not.toHaveBeenCalled();
+    mockDb.instantOrder.updateMany.mockResolvedValueOnce({ count: 1 });
+    const res = await changeOrderStatus({ orderId: "o1", to: "PREPARING" as never, role: "KITCHEN_STAFF" as never, userId: "u", staffBranchId: "b1" });
+    expect(res.status).toBe("PREPARING");
+  });
+
   it("advances and records history for kitchen staff", async () => {
     mockDb.instantOrder.findUnique.mockResolvedValue(paid);
     mockDb.instantOrder.updateMany.mockResolvedValueOnce({ count: 1 });

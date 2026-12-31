@@ -57,6 +57,8 @@ model User {
   /// "Send me deals by WhatsApp or email": opt-in only, never ticked for them. Carried over from a guest order.
   marketingConsent   Boolean              @default(false)
   marketingConsentAt DateTime?
+  /// Set when they prove they own the email (a 6-digit code, or a password reset link). Guest orders are only linked after this.
+  emailVerifiedAt    DateTime?
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
   orders             InstantOrder[]       @relation("CustomerOrders")
@@ -64,10 +66,24 @@ model User {
   assignedDeliveries InstantOrder[]       @relation("AssignedDeliveries")
   statusHistory      OrderStatusHistory[]
   resetTokens        PasswordResetToken[]
+  emailVerifications EmailVerification[]
   subscriptions      Subscription[]
   /// Staff working at one branch see only that branch's orders. Null = every branch (admins, or a single-branch team).
   branchId           String?
   branch             Branch?              @relation(fields: [branchId], references: [id], onDelete: SetNull)
+}
+
+/// A 6-digit email code. Only a SHA-256 hash of `userId:code` is stored; a code is burned after 5 wrong tries.
+model EmailVerification {
+  id        String   @id @default(cuid())
+  userId    String
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 /// One-time password reset links. Only the SHA-256 hash of the token is stored.

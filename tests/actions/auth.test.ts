@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { signUpAction, loginAction } from "../../actions/auth";
 import { db } from "../../lib/db";
-import bcrypt from "bcryptjs";
 import { Role } from "@prisma/client";
 
 vi.mock("../../lib/db", () => ({
@@ -12,6 +11,13 @@ vi.mock("../../lib/db", () => ({
     },
   },
 }));
+
+const { sendVerificationCode, linkGuestOrders } = vi.hoisted(() => ({
+  sendVerificationCode: vi.fn(),
+  linkGuestOrders: vi.fn(),
+}));
+vi.mock("../../lib/email-verification", () => ({ sendVerificationCode }));
+vi.mock("../../lib/guest-account", () => ({ linkGuestOrders }));
 
 vi.mock("next-auth", () => ({
   default: vi.fn(() => ({
@@ -71,6 +77,7 @@ describe("Auth Server Actions", () => {
         isActive: true,
         marketingConsent: false,
         marketingConsentAt: null,
+        emailVerifiedAt: null,
         branchId: null,
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -88,6 +95,7 @@ describe("Auth Server Actions", () => {
 
     it("hashes password and creates user on valid sign up", async () => {
       vi.mocked(db.user.findUnique).mockResolvedValueOnce(null);
+      sendVerificationCode.mockResolvedValueOnce({ sent: true });
       vi.mocked(db.user.create).mockResolvedValueOnce({
         id: "new-user-id",
         email: "new@example.com",
@@ -98,6 +106,7 @@ describe("Auth Server Actions", () => {
         isActive: true,
         marketingConsent: false,
         marketingConsentAt: null,
+        emailVerifiedAt: null,
         branchId: null,
         createdAt: new Date(),
         updatedAt: new Date(),
@@ -110,6 +119,7 @@ describe("Auth Server Actions", () => {
       });
 
       expect(res.success).toBe(true);
+      expect(res.needsVerification).toBe(true);
       expect(res.user?.id).toBe("new-user-id");
       expect(db.user.create).toHaveBeenCalledWith({
         data: expect.objectContaining({
@@ -118,6 +128,33 @@ describe("Auth Server Actions", () => {
           role: Role.CUSTOMER,
         }),
       });
+    });
+  });
+
+  describe("sign-up does not link guest orders by email alone", () => {
+    const created = {
+      id: "u2", email: "victim@example.com", name: "Mallory", phone: null, password: "h", role: Role.CUSTOMER, isActive: true,
+      marketingConsent: false, marketingConsentAt: null, emailVerifiedAt: null, branchId: null, createdAt: new Date(), updatedAt: new Date(),
+    };
+
+    it("never calls linkGuestOrders; it emails a code instead", async () => {
+      vi.mocked(db.user.findUnique).mockResolvedValueOnce(null);
+      vi.mocked(db.user.create).mockResolvedValueOnce(created);
+      sendVerificationCode.mockResolvedValueOnce({ sent: true });
+      const res = await signUpAction({ email: "victim@example.com", password: "securepassw0rd", name: "Mallory" });
+      expect(res.success).toBe(true);
+      expect(linkGuestOrders).not.toHaveBeenCalled();
+      expect(sendVerificationCode).toHaveBeenCalledWith({ id: "u2", email: "victim@example.com" });
+    });
+
+    it("still succeeds if the code email can't be sent", async () => {
+      vi.mocked(db.user.findUnique).mockResolvedValueOnce(null);
+      vi.mocked(db.user.create).mockResolvedValueOnce(created);
+      sendVerificationCode.mockRejectedValueOnce(new Error("resend down"));
+      const res = await signUpAction({ email: "victim@example.com", password: "securepassw0rd", name: "Mallory" });
+      expect(res.success).toBe(true);
+      expect(res.needsVerification).toBe(false);
+      expect(linkGuestOrders).not.toHaveBeenCalled();
     });
   });
 

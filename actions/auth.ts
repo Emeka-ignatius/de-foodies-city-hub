@@ -33,6 +33,8 @@ const LoginSchema = z.object({
 export type AuthActionResult = {
   success: boolean;
   error?: string;
+  /** Sign-up only: a 6-digit code was emailed and the person can enter it to confirm their email. */
+  needsVerification?: boolean;
   /** Where the client should navigate after a successful login (role-aware). */
   redirectTo?: string;
   user?: {
@@ -89,18 +91,21 @@ export async function signUpAction(
         role: Role.CUSTOMER,
       },
     });
-    // Orders this person placed as a guest with the same email now belong to the account.
+    // Sign-up doesn't prove the email is theirs, so earlier guest orders are NOT linked here. We email a 6-digit code
+    // instead; they are linked once it is entered (actions/email-verification.ts).
+    let needsVerification = false;
     try {
-      const { linkGuestOrders } = await import("../lib/guest-account");
-      await linkGuestOrders({ id: newUser.id, email: newUser.email });
+      const { sendVerificationCode } = await import("../lib/email-verification");
+      needsVerification = (await sendVerificationCode({ id: newUser.id, email: newUser.email })).sent;
     } catch (err) {
-      console.error("[signUpAction] linking guest orders failed:", err);
+      console.error("[signUpAction] sending verification code failed:", err);
     }
     const { emailWelcome } = await import("../lib/order-emails");
     await emailWelcome({ id: newUser.id, email: newUser.email, name: newUser.name });
 
     return {
       success: true,
+      needsVerification,
       user: {
         id: newUser.id,
         email: newUser.email,

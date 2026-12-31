@@ -50,7 +50,7 @@ describe("'Save my details for next time'", () => {
   const paid = { userId: null, paymentStatus: "PAID", guestName: "Ada Obi", guestEmail: "Ada@Example.com", guestPhone: "2348031234567", marketingConsent: true };
   const good = { orderNumber: "DF-1", token: guestTrackingToken("DF-1"), passwordHash: "hash" };
 
-  it("makes a CUSTOMER account from the order's own details and links their orders", async () => {
+  it("makes a CUSTOMER account from the order's own details and links only the order they hold the token for", async () => {
     db.instantOrder.findUnique.mockResolvedValue(paid);
     db.user.findUnique.mockResolvedValue(null);
     db.user.create.mockResolvedValue({ id: "u1", email: "ada@example.com", name: "Ada Obi" });
@@ -64,7 +64,12 @@ describe("'Save my details for next time'", () => {
       role: "CUSTOMER",
       marketingConsent: true,
     });
-    expect(db.instantOrder.updateMany).toHaveBeenCalled();
+    // exactly one update: that order, by number, and only while it is still a guest order
+    expect(db.instantOrder.updateMany).toHaveBeenCalledTimes(1);
+    expect(db.instantOrder.updateMany).toHaveBeenCalledWith({ where: { orderNumber: "DF-1", userId: null }, data: { userId: "u1" } });
+    // not a by-email sweep, and the account is not marked verified
+    expect(JSON.stringify(db.instantOrder.updateMany.mock.calls[0][0])).not.toMatch(/guestEmail/);
+    expect(db.user.create.mock.calls[0][0].data).not.toHaveProperty("emailVerifiedAt");
   });
 
   it("refuses without the order's signed token", async () => {
